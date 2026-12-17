@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>深夜黑膠唱片館｜3D 動態桌面</title>
+  <script type="module" crossorigin src="./assets/index-NBMa_RvB.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-5lPcbUus.css">
+</head>
+<body>
+  <canvas id="vinyl-canvas"></canvas>
+
+  <!-- 左上角極簡復古桌面時鐘 -->
+  <div id="clock-block" class="corner-clock-block">
+    <div id="clock-time">23:45</div>
+    <div id="clock-date">12 月 17 日 ・ 星期四</div>
+  </div>
+
+  <!-- 左下角正在播放黑膠銘牌 -->
+  <div class="now-spinning-plaque">
+    <div id="plaque-status" class="plaque-eyebrow">NOW SPINNING ・ 33⅓ RPM</div>
+    <div id="band-title">my little airport</div>
+    <div id="album-title">九龍深夜獨白・Kowloon Midnight</div>
+  </div>
+
+  <!-- 右下角懸浮喚醒區 -->
+  <div id="dock-wake-zone" class="dock-wake-zone"></div>
+
+  <!-- 右下角自動隱藏黑膠控制台（滑鼠靜止 3.5 秒自動淡出，零干擾桌面） -->
+  <div id="control-dock" class="control-dock">
+    <div id="record-shelf" class="dock-row"></div>
+
+    <div class="dock-row">
+      <button id="btn-play-pause" class="pill-btn active">⏸ 落針播放中</button>
+      <button id="btn-rpm" class="pill-btn">33⅓ RPM</button>
+      <button id="btn-auto-cycle" class="pill-btn">🔁 自動輪播：關</button>
+      <button id="btn-theme" class="pill-btn">🪵 胡桃木書房</button>
+    </div>
+
+    <div class="dock-row">
+      <select id="finish-select" class="dock-select" aria-label="黑膠碟片材質">
+        <option value="0">膠片：經典純黑膠</option>
+        <option value="1" selected>膠片：九龍霓虹彩膠</option>
+        <option value="2">膠片：溫蒂紫粉潑墨</option>
+        <option value="3">膠片：琥珀暖金透膠</option>
+      </select>
+      <button id="btn-crackle" class="pill-btn">📻 黑膠底噪</button>
+      <button id="btn-rain" class="pill-btn">🌧️ 窗外細雨</button>
+      <button id="btn-clock" class="pill-btn active">🕒 時鐘</button>
+    </div>
+
+    <div class="dock-row">
+      <button id="btn-upload-cover" class="pill-btn">🖼️ 換專輯封面</button>
+      <button id="btn-upload-mp3" class="pill-btn">🎵 載入本機歌曲</button>
+      <input id="input-cover" type="file" accept="image/*" hidden />
+      <input id="input-mp3" type="file" accept="audio/*" hidden />
+    </div>
+
+    <div class="upload-hint">💡 提示：可直接將任何樂團專輯封面圖（JPG/PNG）或 MP3 拖入畫面；滑鼠靜止即自動隱藏控制列</div>
+  </div>
+
+  <div id="drop-overlay" class="drop-overlay">放開即可更換黑膠封面或播放本機歌曲 🎵</div>
+
+</body>
+</html>
