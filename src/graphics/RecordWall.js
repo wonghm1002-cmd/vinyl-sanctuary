@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createWoodPbrMaps, createSleeveMaps, createBrushedMetalMaps } from './PbrTextures.js';
 
 // 背牆：胡桃木直紋吸音板＋兩排專輯唱片牆（可點擊切換）
 export class RecordWall {
@@ -31,11 +32,15 @@ export class RecordWall {
     const slatTex = woodTexture.clone();
     slatTex.repeat.set(0.18, 2.4);
     slatTex.needsUpdate = true;
+    const slatPbr = createWoodPbrMaps(woodTexture, 0.18, 2.4);
     this.slatMat = new THREE.MeshStandardMaterial({
       map: slatTex,
-      color: 0x7a5538,
-      roughness: 0.52,
-      metalness: 0.06
+      bumpMap: slatPbr.bumpMap,
+      bumpScale: 0.02,
+      roughnessMap: slatPbr.roughnessMap,
+      color: 0x765136,
+      roughness: 0.66,
+      metalness: 0.04
     });
 
     const count = 100;
@@ -53,7 +58,15 @@ export class RecordWall {
   }
 
   _buildShelfRails() {
-    const brass = new THREE.MeshStandardMaterial({ color: 0xd9b166, roughness: 0.3, metalness: 0.9 });
+    const metalPbr = createBrushedMetalMaps();
+    const brass = new THREE.MeshStandardMaterial({
+      color: 0xd4aa5c,
+      bumpMap: metalPbr.bumpMap,
+      bumpScale: 0.005,
+      roughnessMap: metalPbr.roughnessMap,
+      roughness: 0.34,
+      metalness: 0.9
+    });
     [0.26, 2.36].forEach((y) => {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.07, 0.34), brass);
       rail.position.set(0, y, 0.22);
@@ -74,6 +87,7 @@ export class RecordWall {
     const size = 1.55;
     const gapX = 2.0;
     const rowYs = [1.08, 3.18];
+    const sleevePbr = createSleeveMaps();
 
     records.slice(0, perRow * 2).forEach((rec, i) => {
       const row = Math.floor(i / perRow);
@@ -83,19 +97,24 @@ export class RecordWall {
       g.rotation.x = -0.05;
 
       const frame = new THREE.Mesh(
-        new THREE.BoxGeometry(size + 0.1, size + 0.1, 0.05),
-        new THREE.MeshStandardMaterial({ color: 0x15120f, roughness: 0.5, metalness: 0.4 })
+        new THREE.BoxGeometry(size + 0.08, size + 0.08, 0.05),
+        new THREE.MeshStandardMaterial({ color: 0x15120f, roughness: 0.65, metalness: 0.25 })
       );
       frame.position.z = -0.03;
       g.add(frame);
 
-      const mat = new THREE.MeshStandardMaterial({
+      // 實體暗房紙板唱片套（零自發光、唔會發白）
+      const mat = new THREE.MeshPhysicalMaterial({
         map: thumbTextures[i] || null,
-        roughness: 0.55,
-        metalness: 0.02,
-        emissive: new THREE.Color(0x000000),
-        emissiveMap: thumbTextures[i] || null,
-        emissiveIntensity: 0
+        color: 0xc8c0b4,
+        roughnessMap: sleevePbr.roughnessMap,
+        bumpMap: sleevePbr.bumpMap,
+        bumpScale: 0.004,
+        roughness: 0.76,
+        metalness: 0.0,
+        clearcoat: 0.12,
+        clearcoatRoughness: 0.46,
+        envMapIntensity: 0.3
       });
       const cover = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
       cover.userData.slotIndex = i;
@@ -137,9 +156,6 @@ export class RecordWall {
       const s = THREE.MathUtils.lerp(slot.group.scale.x, targetScale, Math.min(1, dt * 8));
       slot.group.scale.setScalar(s);
 
-      const glow = isCurrent ? 0.42 : isHover ? 0.2 : 0;
-      slot.mat.emissiveIntensity = THREE.MathUtils.lerp(slot.mat.emissiveIntensity, glow, Math.min(1, dt * 6));
-      slot.mat.emissive.setRGB(1, 1, 1);
       slot.frame.material.color.lerp(isCurrent ? accentColor : new THREE.Color(0x15120f), Math.min(1, dt * 5));
     });
   }

@@ -299,6 +299,43 @@ export class VinylAudio {
     }
   }
 
+  playLampClick() {
+    this.init();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1400, now);
+    osc.frequency.exponentialRampToValueAtTime(220, now + 0.028);
+    g.gain.setValueAtTime(0.22, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.04);
+  }
+
+  playCoffeeClink() {
+    this.init();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    // 柔和陶瓷輕碰＋水滴共鳴
+    [1680, 2520].forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.015);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.94, now + 0.22);
+      g.gain.setValueAtTime(idx === 0 ? 0.09 : 0.045, now + idx * 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + 0.24);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now + idx * 0.015);
+      osc.stop(now + 0.26);
+    });
+  }
+
   getAudioEnergy() {
     if (!this.analyser || !this.freqData) return 0;
     this.analyser.getByteFrequencyData(this.freqData);

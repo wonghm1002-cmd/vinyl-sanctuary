@@ -6,6 +6,8 @@ import { RoomAmbience } from './graphics/RoomAmbience.js';
 import { RecordWall } from './graphics/RecordWall.js';
 import { DeskProps } from './graphics/DeskProps.js';
 import { applyStudioEnvironment, setEnvironmentIntensity } from './graphics/EnvironmentMap.js';
+import { PostFX } from './graphics/PostFX.js';
+import { bindSceneInteractions } from './graphics/SceneInteraction.js';
 import { VinylAudio } from './audio/VinylAudio.js';
 import { loadLibrary, saveUserRecord, loadPrefs, savePref } from './data/Library.js';
 import { YOUTUBE_PRESETS } from './data/YouTubePresets.js';
@@ -101,7 +103,7 @@ class VinylApp {
     r.setSize(window.innerWidth, window.innerHeight);
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.05;
+    r.toneMappingExposure = 0.82;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -117,6 +119,7 @@ class VinylApp {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       r.setSize(window.innerWidth, window.innerHeight);
+      this.postFx?.setSize(window.innerWidth, window.innerHeight);
       this._updateCameraBase();
     });
     return true;
@@ -135,7 +138,8 @@ class VinylApp {
     const thumbs = await Promise.all(this.records.slice(0, 12).map((rec) => loadThumbTexture(rec)));
     const first = await loadCoverTexture(this.records[this.currentIndex], aniso);
 
-    applyStudioEnvironment(this.renderer, this.scene, 0.6);
+    await applyStudioEnvironment(this.renderer, this.scene, 0.36);
+    this.postFx = new PostFX(this.renderer, this.scene, this.camera);
     this.ambience = new RoomAmbience(this.scene, wood);
     this.turntable = new TurntableBuilder(this.scene, wood, first.texture);
     this.wall = new RecordWall(this.scene, wood, this.records.slice(0, 12), thumbs);
@@ -156,7 +160,7 @@ class VinylApp {
     this.turntable?.setRoomTheme(this.theme);
     this.wall?.setTheme(this.theme);
     this.props?.setTheme(this.theme);
-    if (this.scene) setEnvironmentIntensity(this.scene, neon ? 0.28 : 0.6);
+    if (this.scene) setEnvironmentIntensity(this.scene, neon ? 0.2 : 0.36);
   }
 
   applyQuality() {
@@ -167,6 +171,8 @@ class VinylApp {
     if (!this.has3D) return;
     this.renderer.setPixelRatio(lite ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.postFx?.setEnabled(!lite);
+    this.postFx?.setSize(window.innerWidth, window.innerHeight);
     this.ambience?.setShadows(!lite);
   }
 
@@ -408,21 +414,8 @@ class VinylApp {
       if (e.code === 'Space' && !['INPUT', 'TEXTAREA'].includes(e.target?.tagName)) e.preventDefault();
     });
 
-    // 3D 唱片牆：滑鼠懸停高亮、點擊換碟；雙擊切換全螢幕
-    const canvas = byId('vinyl-canvas');
-    canvas?.addEventListener('pointermove', (e) => {
-      this.mouseX = (e.clientX / window.innerWidth - 0.5) * 2;
-      this.mouseY = (e.clientY / window.innerHeight - 0.5) * 2;
-      this.wall?.updatePointer(e.clientX, e.clientY);
-    });
-    canvas?.addEventListener('pointerleave', () => this.wall?.clearPointer());
-    canvas?.addEventListener('click', (e) => {
-      if (!this.wall) return;
-      this.wall.updatePointer(e.clientX, e.clientY);
-      const idx = this.wall.pick(this.camera);
-      if (idx >= 0 && idx !== this.currentIndex) this.selectRecord(idx, { userInitiated: true });
-    });
-    canvas?.addEventListener('dblclick', () => this.doFullscreen());
+    // 3D 互動：唱片牆換碟＋唱臂落針／抬針＋枱燈開關搖擺＋咖啡水波紋
+    bindSceneInteractions(this, byId('vinyl-canvas'));
 
     // 拖放本機歌曲
     const overlay = byId('drop-overlay');
@@ -476,8 +469,9 @@ class VinylApp {
     this.turntable.update(dt, elapsed, cam.position, energy);
     this.ambience.update(dt, elapsed, energy);
     this.wall.update(dt, cam, this.ambience.currentPrimary, !document.body.classList.contains('idle') && !this._isUiBusy());
-    this.props.update(dt, elapsed);
-    this.renderer.render(this.scene, cam);
+    this.props.update(dt, elapsed, energy);
+    if (this.postFx) this.postFx.render();
+    else this.renderer.render(this.scene, cam);
   }
 }
 
