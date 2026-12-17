@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>深夜黑膠唱片館｜3D 動態桌面</title>
-  <script type="module" crossorigin src="./assets/index-NBMa_RvB.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-5lPcbUus.css">
+  <script type="module" crossorigin src="./assets/index-C3SkaZSX.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CbwE-a_D.css">
 </head>
 <body>
   <canvas id="vinyl-canvas"></canvas>
@@ -22,6 +22,27 @@
     <div id="band-title">my little airport</div>
     <div id="album-title">九龍深夜獨白・Kowloon Midnight</div>
   </div>
+
+  <!-- 右上角可收摺 Apple Music 內嵌唱片卡（收摺時音樂照常背景播放！） -->
+  <button id="btn-toggle-apple" class="apple-toggle-pill">🍎 Apple Music 歌單</button>
+  <aside id="apple-music-panel" class="apple-music-panel">
+    <div class="apple-panel-header">
+      <span>🍎 Apple Music 完整專輯</span>
+      <button id="btn-close-apple" class="mini-icon-btn" title="收摺（音樂會繼續背景播放）">收摺 ➔</button>
+    </div>
+    <div class="apple-url-bar">
+      <input id="input-apple-url" type="url" placeholder="貼上任何 Apple Music 專輯／歌單連結…" />
+      <button id="btn-load-apple" class="pill-btn">載入</button>
+    </div>
+    <iframe
+      id="apple-music-iframe"
+      title="Apple Music Player"
+      allow="autoplay *; encrypted-media *; fullscreen *; clipboard-write"
+      sandbox="allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation"
+      src="https://embed.music.apple.com/hk/album/1583189438?theme=dark"
+    ></iframe>
+    <div class="apple-footnote">已於瀏覽器登入 Apple Music 訂閱帳號即可完整播放全首</div>
+  </aside>
 
   <!-- 右下角懸浮喚醒區 -->
   <div id="dock-wake-zone" class="dock-wake-zone"></div>

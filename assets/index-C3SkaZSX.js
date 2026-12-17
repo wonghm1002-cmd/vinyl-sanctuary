@@ -34643,27 +34643,30 @@ const DEFAULT_RECORDS = [
   {
     id: 'mla',
     band: 'my little airport',
-    album: '九龍深夜獨白・Kowloon Midnight',
+    album: 'Sabina之淚・Kowloon Midnight',
     subtitle: '香港獨立民謠｜33⅓ RPM',
     coverUrl: './assets/cover_mla.jpg',
+    appleMusicUrl: 'https://music.apple.com/hk/album/1583189438',
     defaultFinish: 1, // Kowloon Neon Cyan-Pink
     fallbackColors: ['#0f1c2e', '#ff8b4c', '#5ec8ff']
   },
   {
     id: 'wendy',
     band: '溫蒂漫步 Wendy Wander',
-    album: '午夜海岸線・Dreamy Coastline',
+    album: 'Spring Spring・Dreamy Coastline',
     subtitle: '夢幻迷幻流行｜33⅓ RPM',
     coverUrl: './assets/cover_wendy.jpg',
+    appleMusicUrl: 'https://music.apple.com/hk/album/1814210280',
     defaultFinish: 2, // Dreamy Violet-Pink Splatter
     fallbackColors: ['#1b1130', '#e882b8', '#7d98ff']
   },
   {
     id: 'goodband',
     band: '好樂團 GoodBand',
-    album: '午後暖陽與木結他・Golden Hour',
+    album: '在遊蕩的路上學會寬容・Golden Hour',
     subtitle: '溫暖獨立民謠｜33⅓ RPM',
     coverUrl: './assets/cover_goodband.jpg',
+    appleMusicUrl: 'https://music.apple.com/hk/album/1802208393',
     defaultFinish: 3, // Warm Honey Amber
     fallbackColors: ['#2c190e', '#e89d45', '#f5d29c']
   }
@@ -35657,6 +35660,9 @@ class VinylSanctuaryApp {
           rec.coverUrl = saved[rec.id].coverUrl;
           if (saved[rec.id].album) rec.album = saved[rec.id].album;
         }
+        if (saved[rec.id]?.appleMusicUrl) {
+          rec.appleMusicUrl = saved[rec.id].appleMusicUrl;
+        }
       });
       if (Array.isArray(saved._custom)) {
         saved._custom.forEach((c) => base.push(c));
@@ -35667,14 +35673,24 @@ class VinylSanctuaryApp {
     return base;
   }
 
-  _saveCustomCover(recordId, dataUrl, albumLabel) {
+  _saveCustomRecordField(recordId, patch) {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-      saved[recordId] = { coverUrl: dataUrl, album: albumLabel };
+      saved[recordId] = { ...(saved[recordId] || {}), ...patch };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     } catch {
       // Ignore quota errors for very large images
     }
+  }
+
+  _toAppleEmbedUrl(rawUrl) {
+    if (!rawUrl || !rawUrl.includes('apple.com')) return '';
+    let url = rawUrl.trim().replace('https://music.apple.com', 'https://embed.music.apple.com');
+    url = url.replace('http://music.apple.com', 'https://embed.music.apple.com');
+    if (!url.includes('theme=')) {
+      url += (url.includes('?') ? '&' : '?') + 'theme=dark';
+    }
+    return url;
   }
 
   _initRenderer() {
@@ -35761,6 +35777,13 @@ class VinylSanctuaryApp {
     document.getElementById('album-title').textContent = this.audio.trackName
       ? `${rec.album}　♪ ${this.audio.trackName}`
       : rec.album;
+
+    // Sync embedded Apple Music player to the selected band's official album / saved playlist
+    const iframe = document.getElementById('apple-music-iframe');
+    const embedSrc = this._toAppleEmbedUrl(rec.appleMusicUrl);
+    if (iframe && embedSrc && iframe.src !== embedSrc) {
+      iframe.src = embedSrc;
+    }
 
     this._renderShelfButtons();
   }
@@ -35856,6 +35879,27 @@ class VinylSanctuaryApp {
       const f = e.target.files?.[0];
       if (f) this._handleDroppedAudio(f);
     });
+
+    // Apple Music collapsible drawer & custom link paste
+    const applePanel = document.getElementById('apple-music-panel');
+    document.getElementById('btn-toggle-apple')?.addEventListener('click', () => {
+      applePanel?.classList.remove('collapsed');
+    });
+    document.getElementById('btn-close-apple')?.addEventListener('click', () => {
+      applePanel?.classList.add('collapsed');
+    });
+    document.getElementById('btn-load-apple')?.addEventListener('click', () => {
+      const inp = document.getElementById('input-apple-url');
+      const raw = inp?.value?.trim() || '';
+      const embedSrc = this._toAppleEmbedUrl(raw);
+      if (!embedSrc) return;
+      const rec = this.records[this.currentIndex];
+      rec.appleMusicUrl = raw;
+      this._saveCustomRecordField(rec.id, { appleMusicUrl: raw });
+      const iframe = document.getElementById('apple-music-iframe');
+      if (iframe) iframe.src = embedSrc;
+      inp.value = '';
+    });
   }
 
   _bindDragAndDrop() {
@@ -35884,7 +35928,7 @@ class VinylSanctuaryApp {
       const rec = this.records[this.currentIndex];
       rec.coverUrl = dataUrl;
       rec.album = file.name.replace(/\.[^/.]+$/, '');
-      this._saveCustomCover(rec.id, dataUrl, rec.album);
+      this._saveCustomRecordField(rec.id, { coverUrl: dataUrl, album: rec.album });
       await this.selectRecord(this.currentIndex, true);
     };
     reader.readAsDataURL(file);
