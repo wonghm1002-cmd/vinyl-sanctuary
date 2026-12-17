@@ -6036,6 +6036,100 @@ class MeshBasicMaterial extends Material {
     return this;
   }
 }
+const _tables = /* @__PURE__ */ _generateTables();
+function _generateTables() {
+  const buffer = new ArrayBuffer(4);
+  const floatView = new Float32Array(buffer);
+  const uint32View = new Uint32Array(buffer);
+  const baseTable = new Uint32Array(512);
+  const shiftTable = new Uint32Array(512);
+  for (let i = 0; i < 256; ++i) {
+    const e = i - 127;
+    if (e < -27) {
+      baseTable[i] = 0;
+      baseTable[i | 256] = 32768;
+      shiftTable[i] = 24;
+      shiftTable[i | 256] = 24;
+    } else if (e < -14) {
+      baseTable[i] = 1024 >> -e - 14;
+      baseTable[i | 256] = 1024 >> -e - 14 | 32768;
+      shiftTable[i] = -e - 1;
+      shiftTable[i | 256] = -e - 1;
+    } else if (e <= 15) {
+      baseTable[i] = e + 15 << 10;
+      baseTable[i | 256] = e + 15 << 10 | 32768;
+      shiftTable[i] = 13;
+      shiftTable[i | 256] = 13;
+    } else if (e < 128) {
+      baseTable[i] = 31744;
+      baseTable[i | 256] = 64512;
+      shiftTable[i] = 24;
+      shiftTable[i | 256] = 24;
+    } else {
+      baseTable[i] = 31744;
+      baseTable[i | 256] = 64512;
+      shiftTable[i] = 13;
+      shiftTable[i | 256] = 13;
+    }
+  }
+  const mantissaTable = new Uint32Array(2048);
+  const exponentTable = new Uint32Array(64);
+  const offsetTable = new Uint32Array(64);
+  for (let i = 1; i < 1024; ++i) {
+    let m = i << 13;
+    let e = 0;
+    while ((m & 8388608) === 0) {
+      m <<= 1;
+      e -= 8388608;
+    }
+    m &= -8388609;
+    e += 947912704;
+    mantissaTable[i] = m | e;
+  }
+  for (let i = 1024; i < 2048; ++i) {
+    mantissaTable[i] = 939524096 + (i - 1024 << 13);
+  }
+  for (let i = 1; i < 31; ++i) {
+    exponentTable[i] = i << 23;
+  }
+  exponentTable[31] = 1199570944;
+  exponentTable[32] = 2147483648;
+  for (let i = 33; i < 63; ++i) {
+    exponentTable[i] = 2147483648 + (i - 32 << 23);
+  }
+  exponentTable[63] = 3347054592;
+  for (let i = 1; i < 64; ++i) {
+    if (i !== 32) {
+      offsetTable[i] = 1024;
+    }
+  }
+  return {
+    floatView,
+    uint32View,
+    baseTable,
+    shiftTable,
+    mantissaTable,
+    exponentTable,
+    offsetTable
+  };
+}
+function toHalfFloat(val) {
+  if (Math.abs(val) > 65504) console.warn("THREE.DataUtils.toHalfFloat(): Value out of range.");
+  val = clamp(val, -65504, 65504);
+  _tables.floatView[0] = val;
+  const f = _tables.uint32View[0];
+  const e = f >> 23 & 511;
+  return _tables.baseTable[e] + ((f & 8388607) >> _tables.shiftTable[e]);
+}
+function fromHalfFloat(val) {
+  const m = val >> 10;
+  _tables.uint32View[0] = _tables.mantissaTable[_tables.offsetTable[m] + (val & 1023)] + _tables.exponentTable[m];
+  return _tables.floatView[0];
+}
+const DataUtils = {
+  toHalfFloat,
+  fromHalfFloat
+};
 const _vector$9 = /* @__PURE__ */ new Vector3();
 const _vector2$1 = /* @__PURE__ */ new Vector2();
 class BufferAttribute {
@@ -18684,7 +18778,7 @@ class SpriteMaterial extends Material {
     return this;
   }
 }
-let _geometry;
+let _geometry$1;
 const _intersectPoint = /* @__PURE__ */ new Vector3();
 const _worldScale = /* @__PURE__ */ new Vector3();
 const _mvPosition = /* @__PURE__ */ new Vector3();
@@ -18702,8 +18796,8 @@ class Sprite extends Object3D {
     super();
     this.isSprite = true;
     this.type = "Sprite";
-    if (_geometry === void 0) {
-      _geometry = new BufferGeometry();
+    if (_geometry$1 === void 0) {
+      _geometry$1 = new BufferGeometry();
       const float32Array = new Float32Array([
         -0.5,
         -0.5,
@@ -18727,11 +18821,11 @@ class Sprite extends Object3D {
         1
       ]);
       const interleavedBuffer = new InterleavedBuffer(float32Array, 5);
-      _geometry.setIndex([0, 1, 2, 0, 2, 3]);
-      _geometry.setAttribute("position", new InterleavedBufferAttribute(interleavedBuffer, 3, 0, false));
-      _geometry.setAttribute("uv", new InterleavedBufferAttribute(interleavedBuffer, 2, 3, false));
+      _geometry$1.setIndex([0, 1, 2, 0, 2, 3]);
+      _geometry$1.setAttribute("position", new InterleavedBufferAttribute(interleavedBuffer, 3, 0, false));
+      _geometry$1.setAttribute("uv", new InterleavedBufferAttribute(interleavedBuffer, 2, 3, false));
     }
-    this.geometry = _geometry;
+    this.geometry = _geometry$1;
     this.material = material;
     this.center = new Vector2(0.5, 0.5);
   }
@@ -19872,6 +19966,104 @@ var Curves = /* @__PURE__ */ Object.freeze({
   QuadraticBezierCurve3,
   SplineCurve
 });
+class LatheGeometry extends BufferGeometry {
+  constructor(points = [new Vector2(0, -0.5), new Vector2(0.5, 0), new Vector2(0, 0.5)], segments = 12, phiStart = 0, phiLength = Math.PI * 2) {
+    super();
+    this.type = "LatheGeometry";
+    this.parameters = {
+      points,
+      segments,
+      phiStart,
+      phiLength
+    };
+    segments = Math.floor(segments);
+    phiLength = clamp(phiLength, 0, Math.PI * 2);
+    const indices = [];
+    const vertices = [];
+    const uvs = [];
+    const initNormals = [];
+    const normals = [];
+    const inverseSegments = 1 / segments;
+    const vertex2 = new Vector3();
+    const uv = new Vector2();
+    const normal = new Vector3();
+    const curNormal = new Vector3();
+    const prevNormal = new Vector3();
+    let dx = 0;
+    let dy = 0;
+    for (let j = 0; j <= points.length - 1; j++) {
+      switch (j) {
+        case 0:
+          dx = points[j + 1].x - points[j].x;
+          dy = points[j + 1].y - points[j].y;
+          normal.x = dy * 1;
+          normal.y = -dx;
+          normal.z = dy * 0;
+          prevNormal.copy(normal);
+          normal.normalize();
+          initNormals.push(normal.x, normal.y, normal.z);
+          break;
+        case points.length - 1:
+          initNormals.push(prevNormal.x, prevNormal.y, prevNormal.z);
+          break;
+        default:
+          dx = points[j + 1].x - points[j].x;
+          dy = points[j + 1].y - points[j].y;
+          normal.x = dy * 1;
+          normal.y = -dx;
+          normal.z = dy * 0;
+          curNormal.copy(normal);
+          normal.x += prevNormal.x;
+          normal.y += prevNormal.y;
+          normal.z += prevNormal.z;
+          normal.normalize();
+          initNormals.push(normal.x, normal.y, normal.z);
+          prevNormal.copy(curNormal);
+      }
+    }
+    for (let i = 0; i <= segments; i++) {
+      const phi = phiStart + i * inverseSegments * phiLength;
+      const sin = Math.sin(phi);
+      const cos = Math.cos(phi);
+      for (let j = 0; j <= points.length - 1; j++) {
+        vertex2.x = points[j].x * sin;
+        vertex2.y = points[j].y;
+        vertex2.z = points[j].x * cos;
+        vertices.push(vertex2.x, vertex2.y, vertex2.z);
+        uv.x = i / segments;
+        uv.y = j / (points.length - 1);
+        uvs.push(uv.x, uv.y);
+        const x = initNormals[3 * j + 0] * sin;
+        const y = initNormals[3 * j + 1];
+        const z = initNormals[3 * j + 0] * cos;
+        normals.push(x, y, z);
+      }
+    }
+    for (let i = 0; i < segments; i++) {
+      for (let j = 0; j < points.length - 1; j++) {
+        const base2 = j + i * points.length;
+        const a = base2;
+        const b = base2 + points.length;
+        const c = base2 + points.length + 1;
+        const d = base2 + 1;
+        indices.push(a, b, d);
+        indices.push(c, d, b);
+      }
+    }
+    this.setIndex(indices);
+    this.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+    this.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+    this.setAttribute("normal", new Float32BufferAttribute(normals, 3));
+  }
+  copy(source) {
+    super.copy(source);
+    this.parameters = Object.assign({}, source.parameters);
+    return this;
+  }
+  static fromJSON(data) {
+    return new LatheGeometry(data.points, data.segments, data.phiStart, data.phiLength);
+  }
+}
 class CircleGeometry extends BufferGeometry {
   constructor(radius = 1, segments = 32, thetaStart = 0, thetaLength = Math.PI * 2) {
     super();
@@ -20065,67 +20257,6 @@ class ConeGeometry extends CylinderGeometry {
   }
   static fromJSON(data) {
     return new ConeGeometry(data.radius, data.height, data.radialSegments, data.heightSegments, data.openEnded, data.thetaStart, data.thetaLength);
-  }
-}
-class RingGeometry extends BufferGeometry {
-  constructor(innerRadius = 0.5, outerRadius = 1, thetaSegments = 32, phiSegments = 1, thetaStart = 0, thetaLength = Math.PI * 2) {
-    super();
-    this.type = "RingGeometry";
-    this.parameters = {
-      innerRadius,
-      outerRadius,
-      thetaSegments,
-      phiSegments,
-      thetaStart,
-      thetaLength
-    };
-    thetaSegments = Math.max(3, thetaSegments);
-    phiSegments = Math.max(1, phiSegments);
-    const indices = [];
-    const vertices = [];
-    const normals = [];
-    const uvs = [];
-    let radius = innerRadius;
-    const radiusStep = (outerRadius - innerRadius) / phiSegments;
-    const vertex2 = new Vector3();
-    const uv = new Vector2();
-    for (let j = 0; j <= phiSegments; j++) {
-      for (let i = 0; i <= thetaSegments; i++) {
-        const segment = thetaStart + i / thetaSegments * thetaLength;
-        vertex2.x = radius * Math.cos(segment);
-        vertex2.y = radius * Math.sin(segment);
-        vertices.push(vertex2.x, vertex2.y, vertex2.z);
-        normals.push(0, 0, 1);
-        uv.x = (vertex2.x / outerRadius + 1) / 2;
-        uv.y = (vertex2.y / outerRadius + 1) / 2;
-        uvs.push(uv.x, uv.y);
-      }
-      radius += radiusStep;
-    }
-    for (let j = 0; j < phiSegments; j++) {
-      const thetaSegmentLevel = j * (thetaSegments + 1);
-      for (let i = 0; i < thetaSegments; i++) {
-        const segment = i + thetaSegmentLevel;
-        const a = segment;
-        const b = segment + thetaSegments + 1;
-        const c = segment + thetaSegments + 2;
-        const d = segment + 1;
-        indices.push(a, b, d);
-        indices.push(b, c, d);
-      }
-    }
-    this.setIndex(indices);
-    this.setAttribute("position", new Float32BufferAttribute(vertices, 3));
-    this.setAttribute("normal", new Float32BufferAttribute(normals, 3));
-    this.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
-  }
-  copy(source) {
-    super.copy(source);
-    this.parameters = Object.assign({}, source.parameters);
-    return this;
-  }
-  static fromJSON(data) {
-    return new RingGeometry(data.innerRadius, data.outerRadius, data.thetaSegments, data.phiSegments, data.thetaStart, data.thetaLength);
   }
 }
 class SphereGeometry extends BufferGeometry {
@@ -20355,6 +20486,15 @@ class TubeGeometry extends BufferGeometry {
     );
   }
 }
+class RawShaderMaterial extends ShaderMaterial {
+  static get type() {
+    return "RawShaderMaterial";
+  }
+  constructor(parameters) {
+    super(parameters);
+    this.isRawShaderMaterial = true;
+  }
+}
 class MeshStandardMaterial extends Material {
   static get type() {
     return "MeshStandardMaterial";
@@ -20431,6 +20571,492 @@ class MeshStandardMaterial extends Material {
     this.flatShading = source.flatShading;
     this.fog = source.fog;
     return this;
+  }
+}
+class MeshPhysicalMaterial extends MeshStandardMaterial {
+  static get type() {
+    return "MeshPhysicalMaterial";
+  }
+  constructor(parameters) {
+    super();
+    this.isMeshPhysicalMaterial = true;
+    this.defines = {
+      "STANDARD": "",
+      "PHYSICAL": ""
+    };
+    this.anisotropyRotation = 0;
+    this.anisotropyMap = null;
+    this.clearcoatMap = null;
+    this.clearcoatRoughness = 0;
+    this.clearcoatRoughnessMap = null;
+    this.clearcoatNormalScale = new Vector2(1, 1);
+    this.clearcoatNormalMap = null;
+    this.ior = 1.5;
+    Object.defineProperty(this, "reflectivity", {
+      get: function() {
+        return clamp(2.5 * (this.ior - 1) / (this.ior + 1), 0, 1);
+      },
+      set: function(reflectivity) {
+        this.ior = (1 + 0.4 * reflectivity) / (1 - 0.4 * reflectivity);
+      }
+    });
+    this.iridescenceMap = null;
+    this.iridescenceIOR = 1.3;
+    this.iridescenceThicknessRange = [100, 400];
+    this.iridescenceThicknessMap = null;
+    this.sheenColor = new Color(0);
+    this.sheenColorMap = null;
+    this.sheenRoughness = 1;
+    this.sheenRoughnessMap = null;
+    this.transmissionMap = null;
+    this.thickness = 0;
+    this.thicknessMap = null;
+    this.attenuationDistance = Infinity;
+    this.attenuationColor = new Color(1, 1, 1);
+    this.specularIntensity = 1;
+    this.specularIntensityMap = null;
+    this.specularColor = new Color(1, 1, 1);
+    this.specularColorMap = null;
+    this._anisotropy = 0;
+    this._clearcoat = 0;
+    this._dispersion = 0;
+    this._iridescence = 0;
+    this._sheen = 0;
+    this._transmission = 0;
+    this.setValues(parameters);
+  }
+  get anisotropy() {
+    return this._anisotropy;
+  }
+  set anisotropy(value) {
+    if (this._anisotropy > 0 !== value > 0) {
+      this.version++;
+    }
+    this._anisotropy = value;
+  }
+  get clearcoat() {
+    return this._clearcoat;
+  }
+  set clearcoat(value) {
+    if (this._clearcoat > 0 !== value > 0) {
+      this.version++;
+    }
+    this._clearcoat = value;
+  }
+  get iridescence() {
+    return this._iridescence;
+  }
+  set iridescence(value) {
+    if (this._iridescence > 0 !== value > 0) {
+      this.version++;
+    }
+    this._iridescence = value;
+  }
+  get dispersion() {
+    return this._dispersion;
+  }
+  set dispersion(value) {
+    if (this._dispersion > 0 !== value > 0) {
+      this.version++;
+    }
+    this._dispersion = value;
+  }
+  get sheen() {
+    return this._sheen;
+  }
+  set sheen(value) {
+    if (this._sheen > 0 !== value > 0) {
+      this.version++;
+    }
+    this._sheen = value;
+  }
+  get transmission() {
+    return this._transmission;
+  }
+  set transmission(value) {
+    if (this._transmission > 0 !== value > 0) {
+      this.version++;
+    }
+    this._transmission = value;
+  }
+  copy(source) {
+    super.copy(source);
+    this.defines = {
+      "STANDARD": "",
+      "PHYSICAL": ""
+    };
+    this.anisotropy = source.anisotropy;
+    this.anisotropyRotation = source.anisotropyRotation;
+    this.anisotropyMap = source.anisotropyMap;
+    this.clearcoat = source.clearcoat;
+    this.clearcoatMap = source.clearcoatMap;
+    this.clearcoatRoughness = source.clearcoatRoughness;
+    this.clearcoatRoughnessMap = source.clearcoatRoughnessMap;
+    this.clearcoatNormalMap = source.clearcoatNormalMap;
+    this.clearcoatNormalScale.copy(source.clearcoatNormalScale);
+    this.dispersion = source.dispersion;
+    this.ior = source.ior;
+    this.iridescence = source.iridescence;
+    this.iridescenceMap = source.iridescenceMap;
+    this.iridescenceIOR = source.iridescenceIOR;
+    this.iridescenceThicknessRange = [...source.iridescenceThicknessRange];
+    this.iridescenceThicknessMap = source.iridescenceThicknessMap;
+    this.sheen = source.sheen;
+    this.sheenColor.copy(source.sheenColor);
+    this.sheenColorMap = source.sheenColorMap;
+    this.sheenRoughness = source.sheenRoughness;
+    this.sheenRoughnessMap = source.sheenRoughnessMap;
+    this.transmission = source.transmission;
+    this.transmissionMap = source.transmissionMap;
+    this.thickness = source.thickness;
+    this.thicknessMap = source.thicknessMap;
+    this.attenuationDistance = source.attenuationDistance;
+    this.attenuationColor.copy(source.attenuationColor);
+    this.specularIntensity = source.specularIntensity;
+    this.specularIntensityMap = source.specularIntensityMap;
+    this.specularColor.copy(source.specularColor);
+    this.specularColorMap = source.specularColorMap;
+    return this;
+  }
+}
+const Cache = {
+  enabled: false,
+  files: {},
+  add: function(key, file) {
+    if (this.enabled === false) return;
+    this.files[key] = file;
+  },
+  get: function(key) {
+    if (this.enabled === false) return;
+    return this.files[key];
+  },
+  remove: function(key) {
+    delete this.files[key];
+  },
+  clear: function() {
+    this.files = {};
+  }
+};
+class LoadingManager {
+  constructor(onLoad, onProgress, onError) {
+    const scope = this;
+    let isLoading = false;
+    let itemsLoaded = 0;
+    let itemsTotal = 0;
+    let urlModifier = void 0;
+    const handlers = [];
+    this.onStart = void 0;
+    this.onLoad = onLoad;
+    this.onProgress = onProgress;
+    this.onError = onError;
+    this.itemStart = function(url) {
+      itemsTotal++;
+      if (isLoading === false) {
+        if (scope.onStart !== void 0) {
+          scope.onStart(url, itemsLoaded, itemsTotal);
+        }
+      }
+      isLoading = true;
+    };
+    this.itemEnd = function(url) {
+      itemsLoaded++;
+      if (scope.onProgress !== void 0) {
+        scope.onProgress(url, itemsLoaded, itemsTotal);
+      }
+      if (itemsLoaded === itemsTotal) {
+        isLoading = false;
+        if (scope.onLoad !== void 0) {
+          scope.onLoad();
+        }
+      }
+    };
+    this.itemError = function(url) {
+      if (scope.onError !== void 0) {
+        scope.onError(url);
+      }
+    };
+    this.resolveURL = function(url) {
+      if (urlModifier) {
+        return urlModifier(url);
+      }
+      return url;
+    };
+    this.setURLModifier = function(transform) {
+      urlModifier = transform;
+      return this;
+    };
+    this.addHandler = function(regex, loader) {
+      handlers.push(regex, loader);
+      return this;
+    };
+    this.removeHandler = function(regex) {
+      const index = handlers.indexOf(regex);
+      if (index !== -1) {
+        handlers.splice(index, 2);
+      }
+      return this;
+    };
+    this.getHandler = function(file) {
+      for (let i = 0, l = handlers.length; i < l; i += 2) {
+        const regex = handlers[i];
+        const loader = handlers[i + 1];
+        if (regex.global) regex.lastIndex = 0;
+        if (regex.test(file)) {
+          return loader;
+        }
+      }
+      return null;
+    };
+  }
+}
+const DefaultLoadingManager = /* @__PURE__ */ new LoadingManager();
+class Loader {
+  constructor(manager) {
+    this.manager = manager !== void 0 ? manager : DefaultLoadingManager;
+    this.crossOrigin = "anonymous";
+    this.withCredentials = false;
+    this.path = "";
+    this.resourcePath = "";
+    this.requestHeader = {};
+  }
+  load() {
+  }
+  loadAsync(url, onProgress) {
+    const scope = this;
+    return new Promise(function(resolve, reject) {
+      scope.load(url, resolve, onProgress, reject);
+    });
+  }
+  parse() {
+  }
+  setCrossOrigin(crossOrigin) {
+    this.crossOrigin = crossOrigin;
+    return this;
+  }
+  setWithCredentials(value) {
+    this.withCredentials = value;
+    return this;
+  }
+  setPath(path) {
+    this.path = path;
+    return this;
+  }
+  setResourcePath(resourcePath) {
+    this.resourcePath = resourcePath;
+    return this;
+  }
+  setRequestHeader(requestHeader) {
+    this.requestHeader = requestHeader;
+    return this;
+  }
+}
+Loader.DEFAULT_MATERIAL_NAME = "__DEFAULT";
+const loading = {};
+class HttpError extends Error {
+  constructor(message, response) {
+    super(message);
+    this.response = response;
+  }
+}
+class FileLoader extends Loader {
+  constructor(manager) {
+    super(manager);
+  }
+  load(url, onLoad, onProgress, onError) {
+    if (url === void 0) url = "";
+    if (this.path !== void 0) url = this.path + url;
+    url = this.manager.resolveURL(url);
+    const cached = Cache.get(url);
+    if (cached !== void 0) {
+      this.manager.itemStart(url);
+      setTimeout(() => {
+        if (onLoad) onLoad(cached);
+        this.manager.itemEnd(url);
+      }, 0);
+      return cached;
+    }
+    if (loading[url] !== void 0) {
+      loading[url].push({
+        onLoad,
+        onProgress,
+        onError
+      });
+      return;
+    }
+    loading[url] = [];
+    loading[url].push({
+      onLoad,
+      onProgress,
+      onError
+    });
+    const req = new Request(url, {
+      headers: new Headers(this.requestHeader),
+      credentials: this.withCredentials ? "include" : "same-origin"
+      // An abort controller could be added within a future PR
+    });
+    const mimeType = this.mimeType;
+    const responseType = this.responseType;
+    fetch(req).then((response) => {
+      if (response.status === 200 || response.status === 0) {
+        if (response.status === 0) {
+          console.warn("THREE.FileLoader: HTTP Status 0 received.");
+        }
+        if (typeof ReadableStream === "undefined" || response.body === void 0 || response.body.getReader === void 0) {
+          return response;
+        }
+        const callbacks = loading[url];
+        const reader = response.body.getReader();
+        const contentLength = response.headers.get("X-File-Size") || response.headers.get("Content-Length");
+        const total = contentLength ? parseInt(contentLength) : 0;
+        const lengthComputable = total !== 0;
+        let loaded = 0;
+        const stream = new ReadableStream({
+          start(controller) {
+            readData();
+            function readData() {
+              reader.read().then(({ done, value }) => {
+                if (done) {
+                  controller.close();
+                } else {
+                  loaded += value.byteLength;
+                  const event = new ProgressEvent("progress", { lengthComputable, loaded, total });
+                  for (let i = 0, il = callbacks.length; i < il; i++) {
+                    const callback = callbacks[i];
+                    if (callback.onProgress) callback.onProgress(event);
+                  }
+                  controller.enqueue(value);
+                  readData();
+                }
+              }, (e) => {
+                controller.error(e);
+              });
+            }
+          }
+        });
+        return new Response(stream);
+      } else {
+        throw new HttpError(`fetch for "${response.url}" responded with ${response.status}: ${response.statusText}`, response);
+      }
+    }).then((response) => {
+      switch (responseType) {
+        case "arraybuffer":
+          return response.arrayBuffer();
+        case "blob":
+          return response.blob();
+        case "document":
+          return response.text().then((text) => {
+            const parser = new DOMParser();
+            return parser.parseFromString(text, mimeType);
+          });
+        case "json":
+          return response.json();
+        default:
+          if (mimeType === void 0) {
+            return response.text();
+          } else {
+            const re = /charset="?([^;"\s]*)"?/i;
+            const exec = re.exec(mimeType);
+            const label = exec && exec[1] ? exec[1].toLowerCase() : void 0;
+            const decoder = new TextDecoder(label);
+            return response.arrayBuffer().then((ab) => decoder.decode(ab));
+          }
+      }
+    }).then((data) => {
+      Cache.add(url, data);
+      const callbacks = loading[url];
+      delete loading[url];
+      for (let i = 0, il = callbacks.length; i < il; i++) {
+        const callback = callbacks[i];
+        if (callback.onLoad) callback.onLoad(data);
+      }
+    }).catch((err) => {
+      const callbacks = loading[url];
+      if (callbacks === void 0) {
+        this.manager.itemError(url);
+        throw err;
+      }
+      delete loading[url];
+      for (let i = 0, il = callbacks.length; i < il; i++) {
+        const callback = callbacks[i];
+        if (callback.onError) callback.onError(err);
+      }
+      this.manager.itemError(url);
+    }).finally(() => {
+      this.manager.itemEnd(url);
+    });
+    this.manager.itemStart(url);
+  }
+  setResponseType(value) {
+    this.responseType = value;
+    return this;
+  }
+  setMimeType(value) {
+    this.mimeType = value;
+    return this;
+  }
+}
+class DataTextureLoader extends Loader {
+  constructor(manager) {
+    super(manager);
+  }
+  load(url, onLoad, onProgress, onError) {
+    const scope = this;
+    const texture = new DataTexture();
+    const loader = new FileLoader(this.manager);
+    loader.setResponseType("arraybuffer");
+    loader.setRequestHeader(this.requestHeader);
+    loader.setPath(this.path);
+    loader.setWithCredentials(scope.withCredentials);
+    loader.load(url, function(buffer) {
+      let texData;
+      try {
+        texData = scope.parse(buffer);
+      } catch (error) {
+        if (onError !== void 0) {
+          onError(error);
+        } else {
+          console.error(error);
+          return;
+        }
+      }
+      if (texData.image !== void 0) {
+        texture.image = texData.image;
+      } else if (texData.data !== void 0) {
+        texture.image.width = texData.width;
+        texture.image.height = texData.height;
+        texture.image.data = texData.data;
+      }
+      texture.wrapS = texData.wrapS !== void 0 ? texData.wrapS : ClampToEdgeWrapping;
+      texture.wrapT = texData.wrapT !== void 0 ? texData.wrapT : ClampToEdgeWrapping;
+      texture.magFilter = texData.magFilter !== void 0 ? texData.magFilter : LinearFilter;
+      texture.minFilter = texData.minFilter !== void 0 ? texData.minFilter : LinearFilter;
+      texture.anisotropy = texData.anisotropy !== void 0 ? texData.anisotropy : 1;
+      if (texData.colorSpace !== void 0) {
+        texture.colorSpace = texData.colorSpace;
+      }
+      if (texData.flipY !== void 0) {
+        texture.flipY = texData.flipY;
+      }
+      if (texData.format !== void 0) {
+        texture.format = texData.format;
+      }
+      if (texData.type !== void 0) {
+        texture.type = texData.type;
+      }
+      if (texData.mipmaps !== void 0) {
+        texture.mipmaps = texData.mipmaps;
+        texture.minFilter = LinearMipmapLinearFilter;
+      }
+      if (texData.mipmapCount === 1) {
+        texture.minFilter = LinearFilter;
+      }
+      if (texData.generateMipmaps !== void 0) {
+        texture.generateMipmaps = texData.generateMipmaps;
+      }
+      texture.needsUpdate = true;
+      if (onLoad) onLoad(texture, texData);
+    }, onProgress, onError);
+    return texture;
   }
 }
 class Light extends Object3D {
@@ -20998,6 +21624,92 @@ function extractPaletteFromImage(imageEl) {
     return fallback;
   }
 }
+const _tempNormal = new Vector3();
+function getUv(faceDirVector, normal, uvAxis, projectionAxis, radius, sideLength) {
+  const totArcLength = 2 * Math.PI * radius / 4;
+  const centerLength = Math.max(sideLength - 2 * radius, 0);
+  const halfArc = Math.PI / 4;
+  _tempNormal.copy(normal);
+  _tempNormal[projectionAxis] = 0;
+  _tempNormal.normalize();
+  const arcUvRatio = 0.5 * totArcLength / (totArcLength + centerLength);
+  const arcAngleRatio = 1 - _tempNormal.angleTo(faceDirVector) / halfArc;
+  if (Math.sign(_tempNormal[uvAxis]) === 1) {
+    return arcAngleRatio * arcUvRatio;
+  } else {
+    const lenUv = centerLength / (totArcLength + centerLength);
+    return lenUv + arcUvRatio + arcUvRatio * (1 - arcAngleRatio);
+  }
+}
+class RoundedBoxGeometry extends BoxGeometry {
+  constructor(width = 1, height = 1, depth = 1, segments = 2, radius = 0.1) {
+    segments = segments * 2 + 1;
+    radius = Math.min(width / 2, height / 2, depth / 2, radius);
+    super(1, 1, 1, segments, segments, segments);
+    if (segments === 1) return;
+    const geometry2 = this.toNonIndexed();
+    this.index = null;
+    this.attributes.position = geometry2.attributes.position;
+    this.attributes.normal = geometry2.attributes.normal;
+    this.attributes.uv = geometry2.attributes.uv;
+    const position = new Vector3();
+    const normal = new Vector3();
+    const box = new Vector3(width, height, depth).divideScalar(2).subScalar(radius);
+    const positions = this.attributes.position.array;
+    const normals = this.attributes.normal.array;
+    const uvs = this.attributes.uv.array;
+    const faceTris = positions.length / 6;
+    const faceDirVector = new Vector3();
+    const halfSegmentSize = 0.5 / segments;
+    for (let i = 0, j = 0; i < positions.length; i += 3, j += 2) {
+      position.fromArray(positions, i);
+      normal.copy(position);
+      normal.x -= Math.sign(normal.x) * halfSegmentSize;
+      normal.y -= Math.sign(normal.y) * halfSegmentSize;
+      normal.z -= Math.sign(normal.z) * halfSegmentSize;
+      normal.normalize();
+      positions[i + 0] = box.x * Math.sign(position.x) + normal.x * radius;
+      positions[i + 1] = box.y * Math.sign(position.y) + normal.y * radius;
+      positions[i + 2] = box.z * Math.sign(position.z) + normal.z * radius;
+      normals[i + 0] = normal.x;
+      normals[i + 1] = normal.y;
+      normals[i + 2] = normal.z;
+      const side = Math.floor(i / faceTris);
+      switch (side) {
+        case 0:
+          faceDirVector.set(1, 0, 0);
+          uvs[j + 0] = getUv(faceDirVector, normal, "z", "y", radius, depth);
+          uvs[j + 1] = 1 - getUv(faceDirVector, normal, "y", "z", radius, height);
+          break;
+        case 1:
+          faceDirVector.set(-1, 0, 0);
+          uvs[j + 0] = 1 - getUv(faceDirVector, normal, "z", "y", radius, depth);
+          uvs[j + 1] = 1 - getUv(faceDirVector, normal, "y", "z", radius, height);
+          break;
+        case 2:
+          faceDirVector.set(0, 1, 0);
+          uvs[j + 0] = 1 - getUv(faceDirVector, normal, "x", "z", radius, width);
+          uvs[j + 1] = getUv(faceDirVector, normal, "z", "x", radius, depth);
+          break;
+        case 3:
+          faceDirVector.set(0, -1, 0);
+          uvs[j + 0] = 1 - getUv(faceDirVector, normal, "x", "z", radius, width);
+          uvs[j + 1] = 1 - getUv(faceDirVector, normal, "z", "x", radius, depth);
+          break;
+        case 4:
+          faceDirVector.set(0, 0, 1);
+          uvs[j + 0] = 1 - getUv(faceDirVector, normal, "x", "y", radius, width);
+          uvs[j + 1] = 1 - getUv(faceDirVector, normal, "y", "x", radius, height);
+          break;
+        case 5:
+          faceDirVector.set(0, 0, -1);
+          uvs[j + 0] = getUv(faceDirVector, normal, "x", "y", radius, width);
+          uvs[j + 1] = 1 - getUv(faceDirVector, normal, "y", "x", radius, height);
+          break;
+      }
+    }
+  }
+}
 const vinylVertexShader = (
   /* glsl */
   `
@@ -21018,7 +21730,7 @@ const vinylFragmentShader = (
   /* glsl */
   `
   uniform sampler2D uLabelMap;
-  uniform int uFinish;          // 0=classic black, 1=kowloon neon, 2=wendy splatter, 3=amber warm
+  uniform int uFinish;          // 0=classic jet-black, 1=kowloon neon, 2=wendy splatter, 3=amber warm
   uniform vec3 uAccentColor;
   uniform vec3 uSecondaryColor;
   uniform vec3 uLightDir;
@@ -21052,85 +21764,99 @@ const vinylFragmentShader = (
     float r = length(centered);
     if (r > 1.0) discard;
 
-    // Center steel spindle hole
-    if (r < 0.036) {
-      gl_FragColor = vec4(0.04, 0.04, 0.05, 1.0);
+    // Center spindle hole
+    if (r < 0.032) {
+      gl_FragColor = vec4(0.02, 0.02, 0.025, 1.0);
       return;
     }
 
     vec3 N = normalize(vWorldNormal);
     vec3 V = normalize(uCameraPos - vWorldPos);
-    vec3 L = normalize(uLightDir);
-    vec3 H = normalize(L + V);
+    vec3 L1 = normalize(vec3(0.55, 0.82, 0.42));   // 主暖光射燈
+    vec3 L2 = normalize(vec3(-0.62, 0.72, -0.35)); // 左後輪廓輔光
+    vec3 H1 = normalize(L1 + V);
+    vec3 H2 = normalize(L2 + V);
 
-    // 1. Center Paper Label (r <= 0.345)
+    // 1. 實體印刷紙質碟心（r <= 0.345）
     if (r <= 0.345) {
       vec2 labelUv = centered / 0.69 + 0.5;
       vec3 texCol = texture2D(uLabelMap, labelUv).rgb;
-      float paperDiff = 0.48 + 0.62 * max(dot(N, L), 0.0);
-      // Subtle pressed ring indentation on paper label
-      float pressRing = smoothstep(0.012, 0.0, abs(r - 0.145)) * 0.12;
-      vec3 col = texCol * paperDiff * (1.0 - pressRing);
-      // Crisp border between label and run-out groove
-      col *= smoothstep(0.345, 0.336, r);
+      float paperGrain = (hash21(floor(vUv * 420.0)) - 0.5) * 0.035;
+      float paperDiff = 0.42 + 0.56 * max(dot(N, L1), 0.0);
+      // 真實黑膠碟心壓模環凹痕
+      float pressRing = smoothstep(0.011, 0.0, abs(r - 0.145)) * 0.16;
+      float outerRing = smoothstep(0.008, 0.0, abs(r - 0.338)) * 0.25;
+      vec3 col = (texCol + paperGrain) * paperDiff * (1.0 - pressRing - outerRing);
+      col *= smoothstep(0.346, 0.336, r);
       gl_FragColor = vec4(col, 1.0);
       return;
     }
 
-    // 2. Grooved Vinyl Surface (0.345 < r <= 1.0)
+    // 2. 高精細同心微坑紋黑膠面（0.345 < r <= 1.0）
     float angle = atan(centered.y, centered.x);
+    float fineGroove = 0.5 + 0.5 * sin(r * 760.0 + sin(angle * 2.0) * 0.22);
+    float medGroove = 0.5 + 0.5 * sin(r * 210.0);
+    float microMod = 0.5 + 0.5 * sin(r * 58.0 + noise(vec2(r * 18.0, 1.0)) * 3.0);
 
-    // Realistic concentric micro-grooves + silent track dividers (4 songs per side)
-    float fineGroove = 0.5 + 0.5 * sin(r * 520.0 + sin(angle * 2.0) * 0.3);
-    float medGroove = 0.5 + 0.5 * sin(r * 135.0);
+    // 真實 4 首歌之間嘅光面靜音帶（Track Dividers）＋ 內圈 Run-out 光面帶
     float trackGap = 1.0;
-    trackGap *= smoothstep(0.005, 0.012, abs(r - 0.52));
-    trackGap *= smoothstep(0.005, 0.012, abs(r - 0.69));
-    trackGap *= smoothstep(0.005, 0.012, abs(r - 0.85));
-    float grooveMask = smoothstep(0.39, 0.42, r) * smoothstep(0.985, 0.96, r) * trackGap;
+    trackGap *= smoothstep(0.004, 0.011, abs(r - 0.51));
+    trackGap *= smoothstep(0.004, 0.011, abs(r - 0.68));
+    trackGap *= smoothstep(0.004, 0.011, abs(r - 0.84));
+    float runOut = smoothstep(0.385, 0.415, r);
+    float leadIn = smoothstep(0.992, 0.968, r);
+    float grooveMask = runOut * leadIn * trackGap;
 
-    // Base Vinyl Material Preset
-    vec3 baseCol = vec3(0.025, 0.027, 0.033);
+    // 經典漆黑底色（深邃黑曜石漆光，絕唔灰藍！）
+    vec3 baseCol = vec3(0.012, 0.013, 0.016);
     float alpha = 1.0;
 
     if (uFinish == 1) {
-      // Kowloon Neon Cyan-Rose Translucent Vinyl
       float swirl = noise(centered * 3.2 + vec2(sin(angle), cos(angle)) * 0.5);
-      baseCol = mix(vec3(0.06, 0.24, 0.38), vec3(0.45, 0.12, 0.28), swirl);
-      baseCol = mix(baseCol, uAccentColor * 0.45, 0.35);
-      alpha = 0.92;
+      baseCol = mix(vec3(0.02, 0.09, 0.15), vec3(0.18, 0.04, 0.11), swirl);
+      alpha = 0.96;
     } else if (uFinish == 2) {
-      // Wendy Wander Dreamy Violet-Pink Marbled Splatter Vinyl
       float n1 = noise(centered * 4.5);
       float n2 = noise(vec2(angle * 4.0, r * 6.0));
-      float splatter = smoothstep(0.56, 0.78, n1 * 0.6 + n2 * 0.4);
-      baseCol = mix(vec3(0.16, 0.09, 0.28), vec3(0.82, 0.44, 0.68), splatter);
-      baseCol += vec3(0.45, 0.62, 0.95) * smoothstep(0.72, 0.92, n2) * 0.45;
-      alpha = 0.94;
+      float splatter = smoothstep(0.58, 0.80, n1 * 0.6 + n2 * 0.4);
+      baseCol = mix(vec3(0.07, 0.04, 0.13), vec3(0.46, 0.22, 0.36), splatter);
+      alpha = 0.96;
     } else if (uFinish == 3) {
-      // GoodBand Warm Honey-Amber Translucent Vinyl
       float grain = noise(centered * 5.0);
-      baseCol = mix(vec3(0.32, 0.14, 0.03), vec3(0.78, 0.46, 0.12), r * 0.65 + grain * 0.35);
-      alpha = 0.91;
+      baseCol = mix(vec3(0.14, 0.055, 0.012), vec3(0.45, 0.22, 0.05), r * 0.6 + grain * 0.4);
+      alpha = 0.95;
     }
 
-    // Authentic Anisotropic Butterfly-Wing Specular Reflection along radial tangent!
-    vec3 radialDir = normalize(vec3(centered.x * cos(uSpinAngle) - centered.y * sin(uSpinAngle), 0.0, centered.x * sin(uSpinAngle) + centered.y * cos(uSpinAngle)));
-    float aniso = 1.0 - abs(dot(radialDir, normalize(vec3(H.x, 0.0, H.z) + 0.001)));
-    float butterflySheen = pow(clamp(aniso, 0.0, 1.0), 9.0) * (0.45 + 0.55 * fineGroove);
-    float sharpGlint = pow(clamp(aniso, 0.0, 1.0), 34.0) * (0.5 + 0.5 * medGroove);
+    // 雙光源各向異性蝴蝶翼高光（Anisotropic Hourglass Specular）
+    float ca = cos(uSpinAngle);
+    float sa = sin(uSpinAngle);
+    vec3 radialDir = normalize(vec3(centered.x * ca - centered.y * sa, 0.0, centered.x * sa + centered.y * ca));
+    float aniso1 = 1.0 - abs(dot(radialDir, normalize(vec3(H1.x, 0.0, H1.z) + 0.0005)));
+    float aniso2 = 1.0 - abs(dot(radialDir, normalize(vec3(H2.x, 0.0, H2.z) + 0.0005)));
 
-    // Fresnel rim reflection picking up ambient album palette
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.6);
+    float butterflyWarm = pow(clamp(aniso1, 0.0, 1.0), 14.0) * (0.35 + 0.65 * fineGroove) * (0.75 + 0.25 * microMod);
+    float crispGlint1 = pow(clamp(aniso1, 0.0, 1.0), 54.0) * (0.4 + 0.6 * medGroove);
+    float butterflyRim = pow(clamp(aniso2, 0.0, 1.0), 18.0) * (0.35 + 0.65 * fineGroove);
 
-    vec3 col = baseCol * (0.55 + 0.45 * max(dot(N, L), 0.0));
-    col += mix(vec3(1.0, 0.94, 0.86), uAccentColor, 0.45) * butterflySheen * (0.32 + grooveMask * 0.36);
-    col += mix(vec3(1.0), uSecondaryColor, 0.35) * sharpGlint * 0.55;
-    col += uAccentColor * fresnel * (0.28 + uAudioEnergy * 0.55);
+    // 靜音帶同內圈 Run-out 光面鏡面反光（比有坑紋位更銳利）
+    float smoothLacquer = (1.0 - grooveMask) * pow(max(dot(N, H1), 0.0), 64.0) * 0.45;
+    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 4.2);
 
-    // Subtle outer bevel highlight
-    float edgeHighlight = smoothstep(0.965, 0.995, r) * 0.22;
-    col += mix(vec3(0.6), uAccentColor, 0.5) * edgeHighlight;
+    // 左前橘紅測速燈映落黑膠邊緣嘅微弱暖紅反光
+    float strobeProx = smoothstep(1.35, 0.2, length(vWorldPos.xz - vec2(-2.15, 1.45)));
+    vec3 strobeReflect = vec3(1.0, 0.28, 0.08) * strobeProx * (0.14 + 0.12 * fineGroove);
+
+    vec3 col = baseCol * (0.45 + 0.55 * max(dot(N, L1), 0.0));
+    col += vec3(1.0, 0.91, 0.78) * butterflyWarm * (0.18 + grooveMask * 0.34);
+    col += vec3(1.0, 0.96, 0.9) * crispGlint1 * (0.28 + grooveMask * 0.38);
+    col += mix(vec3(0.75, 0.85, 1.0), uAccentColor, 0.4) * butterflyRim * 0.16;
+    col += vec3(1.0, 0.92, 0.82) * smoothLacquer;
+    col += mix(vec3(0.32, 0.28, 0.24), uAccentColor, 0.25) * fresnel * (0.16 + uAudioEnergy * 0.18);
+    col += strobeReflect;
+
+    // 外緣真實斜切亮邊
+    float edgeHighlight = smoothstep(0.978, 0.997, r) * 0.18;
+    col += vec3(0.55, 0.5, 0.44) * edgeHighlight;
 
     gl_FragColor = vec4(col, alpha);
   }
@@ -21146,12 +21872,157 @@ function createVinylMaterial(initialLabelTex) {
       uFinish: { value: 0 },
       uAccentColor: { value: new Color("#ff9d5c") },
       uSecondaryColor: { value: new Color("#5ec8ff") },
-      uLightDir: { value: new Vector3(0.5, 0.85, 0.45).normalize() },
+      uLightDir: { value: new Vector3(0.55, 0.82, 0.42).normalize() },
       uCameraPos: { value: new Vector3(0, 6, 8) },
       uAudioEnergy: { value: 0 },
       uSpinAngle: { value: 0 }
     }
   });
+}
+function repeatTex(canvas, rx = 1, ry = 1, isColor = false) {
+  const tex = new CanvasTexture(canvas);
+  tex.wrapS = RepeatWrapping;
+  tex.wrapT = RepeatWrapping;
+  tex.repeat.set(rx, ry);
+  tex.anisotropy = 4;
+  if (isColor) tex.colorSpace = SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+function createWoodPbrMaps(woodTexture, rx = 1, ry = 1) {
+  const img = woodTexture == null ? void 0 : woodTexture.image;
+  const w = 512;
+  const h = 512;
+  const bumpCanvas = document.createElement("canvas");
+  const roughCanvas = document.createElement("canvas");
+  bumpCanvas.width = roughCanvas.width = w;
+  bumpCanvas.height = roughCanvas.height = h;
+  const bCtx = bumpCanvas.getContext("2d");
+  const rCtx = roughCanvas.getContext("2d");
+  if (img) {
+    bCtx.drawImage(img, 0, 0, w, h);
+    const data = bCtx.getImageData(0, 0, w, h);
+    const bOut = bCtx.createImageData(w, h);
+    const rOut = rCtx.createImageData(w, h);
+    const d = data.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const lum = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) / 255;
+      const bump = Math.max(0, Math.min(255, Math.round((lum - 0.15) * 1.45 * 255)));
+      const rough = Math.max(70, Math.min(220, Math.round((0.82 - lum * 0.44) * 255)));
+      bOut.data[i] = bOut.data[i + 1] = bOut.data[i + 2] = bump;
+      bOut.data[i + 3] = 255;
+      rOut.data[i] = rOut.data[i + 1] = rOut.data[i + 2] = rough;
+      rOut.data[i + 3] = 255;
+    }
+    bCtx.putImageData(bOut, 0, 0);
+    rCtx.putImageData(rOut, 0, 0);
+  } else {
+    bCtx.fillStyle = "#808080";
+    bCtx.fillRect(0, 0, w, h);
+    rCtx.fillStyle = "#8a8a8a";
+    rCtx.fillRect(0, 0, w, h);
+  }
+  return {
+    bumpMap: repeatTex(bumpCanvas, rx, ry, false),
+    roughnessMap: repeatTex(roughCanvas, rx, ry, false)
+  };
+}
+function createBrushedMetalMaps() {
+  const w = 256;
+  const h = 256;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#888888";
+  ctx.fillRect(0, 0, w, h);
+  for (let y = 0; y < h; y++) {
+    const v = 105 + Math.floor(Math.random() * 58);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(0, y, w, 1);
+  }
+  const tex = repeatTex(c, 3, 3, false);
+  return { bumpMap: tex, roughnessMap: tex };
+}
+function createSleeveMaps() {
+  const w = 256;
+  const h = 256;
+  const rough = document.createElement("canvas");
+  rough.width = w;
+  rough.height = h;
+  const rCtx = rough.getContext("2d");
+  rCtx.fillStyle = "#929292";
+  rCtx.fillRect(0, 0, w, h);
+  const img = rCtx.getImageData(0, 0, w, h);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const n = 135 + Math.floor((Math.random() - 0.5) * 34);
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = n;
+    img.data[i + 3] = 255;
+  }
+  rCtx.putImageData(img, 0, 0);
+  const g = rCtx.createLinearGradient(0, 0, w, h);
+  g.addColorStop(0, "rgba(65,65,65,0.22)");
+  g.addColorStop(0.45, "rgba(210,210,210,0.08)");
+  g.addColorStop(0.52, "rgba(50,50,50,0.25)");
+  g.addColorStop(1, "rgba(180,180,180,0.12)");
+  rCtx.fillStyle = g;
+  rCtx.fillRect(0, 0, w, h);
+  rCtx.strokeStyle = "rgba(220,220,220,0.35)";
+  rCtx.lineWidth = 6;
+  rCtx.strokeRect(3, 3, w - 6, h - 6);
+  const tex = new CanvasTexture(rough);
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return { roughnessMap: tex, bumpMap: tex };
+}
+function createContactShadowTexture() {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext("2d");
+  const g = ctx.createRadialGradient(128, 128, 12, 128, 128, 124);
+  g.addColorStop(0, "rgba(0,0,0,0.88)");
+  g.addColorStop(0.48, "rgba(0,0,0,0.52)");
+  g.addColorStop(0.78, "rgba(0,0,0,0.16)");
+  g.addColorStop(1, "rgba(0,0,0,0.0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  const tex = new CanvasTexture(c);
+  tex.needsUpdate = true;
+  return tex;
+}
+function createLatteArtTexture() {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext("2d");
+  const bg = ctx.createRadialGradient(128, 128, 18, 128, 128, 126);
+  bg.addColorStop(0, "#5a351d");
+  bg.addColorStop(0.65, "#3b2010");
+  bg.addColorStop(0.92, "#281409");
+  bg.addColorStop(1, "#1a0c05");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.save();
+  ctx.translate(128, 134);
+  ctx.fillStyle = "rgba(238, 222, 198, 0.84)";
+  ctx.filter = "blur(2.5px)";
+  ctx.beginPath();
+  ctx.moveTo(0, 34);
+  ctx.bezierCurveTo(-48, 6, -54, -36, -22, -44);
+  ctx.bezierCurveTo(-8, -48, 0, -34, 0, -24);
+  ctx.bezierCurveTo(0, -34, 8, -48, 22, -44);
+  ctx.bezierCurveTo(54, -36, 48, 6, 0, 34);
+  ctx.fill();
+  ctx.fillStyle = "rgba(92, 54, 28, 0.55)";
+  ctx.beginPath();
+  ctx.arc(0, -14, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  const tex = new CanvasTexture(c);
+  tex.colorSpace = SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
 }
 class TurntableBuilder {
   constructor(scene, woodTexture, initialCoverTex) {
@@ -21163,8 +22034,9 @@ class TurntableBuilder {
     this.spinVelocity = 0;
     this.targetRpm = 33.33;
     this.playing = true;
-    this.armProgress = 1;
+    this.armProgress = 0;
     this.swapAnimTimer = 0;
+    this.tonearmHitMeshes = [];
     this._initMaterials(woodTexture, initialCoverTex);
     this._buildPlinth();
     this._buildPlatterAndVinyl(initialCoverTex);
@@ -21172,62 +22044,107 @@ class TurntableBuilder {
     this._buildAlbumDisplayStand(initialCoverTex);
   }
   _initMaterials(woodTex, initialCoverTex) {
+    const woodPbr = createWoodPbrMaps(woodTex, 1, 1);
+    const metalPbr = createBrushedMetalMaps();
+    const sleevePbr = createSleeveMaps();
+    this.contactShadowTex = createContactShadowTexture();
     this.walnutMat = new MeshStandardMaterial({
       map: woodTex,
-      color: 9397831,
-      roughness: 0.46,
-      metalness: 0.08
+      bumpMap: woodPbr.bumpMap,
+      bumpScale: 0.022,
+      roughnessMap: woodPbr.roughnessMap,
+      color: 9068866,
+      roughness: 0.62,
+      metalness: 0.06
     });
-    this.obsidianPlinthMat = new MeshStandardMaterial({
-      color: 1250845,
-      roughness: 0.28,
-      metalness: 0.65
+    this.obsidianPlinthMat = new MeshPhysicalMaterial({
+      color: 1119259,
+      roughness: 0.22,
+      metalness: 0.55,
+      clearcoat: 0.5,
+      clearcoatRoughness: 0.18
     });
     this.brushedMetalMat = new MeshStandardMaterial({
-      color: 14212324,
-      roughness: 0.26,
-      metalness: 0.9
+      color: 14015202,
+      bumpMap: metalPbr.bumpMap,
+      bumpScale: 8e-3,
+      roughnessMap: metalPbr.roughnessMap,
+      roughness: 0.34,
+      metalness: 0.92
     });
     this.brassMat = new MeshStandardMaterial({
-      color: 14266726,
-      roughness: 0.28,
-      metalness: 0.88
+      color: 14069088,
+      bumpMap: metalPbr.bumpMap,
+      bumpScale: 6e-3,
+      roughnessMap: metalPbr.roughnessMap,
+      roughness: 0.32,
+      metalness: 0.9
     });
     this.matteBlackMat = new MeshStandardMaterial({
-      color: 1447966,
-      roughness: 0.65,
-      metalness: 0.35
+      color: 1382172,
+      roughness: 0.68,
+      metalness: 0.28
     });
     this.strobeLedMat = new MeshStandardMaterial({
-      color: 16733220,
-      emissive: new Color(16728600),
-      emissiveIntensity: 3.4
+      color: 16734760,
+      emissive: new Color(16728596),
+      emissiveIntensity: 3.6
     });
-    this.albumFrontMat = new MeshStandardMaterial({
+    this.albumFrontMat = new MeshPhysicalMaterial({
       map: initialCoverTex,
-      roughness: 0.42,
-      metalness: 0.04
+      color: 13683134,
+      roughnessMap: sleevePbr.roughnessMap,
+      bumpMap: sleevePbr.bumpMap,
+      bumpScale: 5e-3,
+      roughness: 0.72,
+      metalness: 0,
+      clearcoat: 0.14,
+      clearcoatRoughness: 0.42,
+      envMapIntensity: 0.35
     });
   }
+  _addContactShadow(parent, w, d, x, y, z, opacity = 0.72) {
+    const plane = new Mesh(
+      new PlaneGeometry(w, d),
+      new MeshBasicMaterial({
+        map: this.contactShadowTex,
+        transparent: true,
+        opacity,
+        depthWrite: false
+      })
+    );
+    plane.rotation.x = -Math.PI / 2;
+    plane.position.set(x, y, z);
+    parent.add(plane);
+    return plane;
+  }
   _buildPlinth() {
-    this.plinthMesh = new Mesh(new BoxGeometry(6.8, 0.72, 5.4), this.walnutMat);
+    this._addContactShadow(this.root, 8.2, 6.8, 0, 6e-3, 0, 0.78);
+    this.plinthMesh = new Mesh(new RoundedBoxGeometry(6.8, 0.72, 5.4, 4, 0.075), this.walnutMat);
     this.plinthMesh.position.y = 0.52;
     this.plinthMesh.castShadow = true;
     this.plinthMesh.receiveShadow = true;
     this.root.add(this.plinthMesh);
-    const trim = new Mesh(new BoxGeometry(6.84, 0.045, 5.44), this.brassMat);
+    const trim = new Mesh(new RoundedBoxGeometry(6.85, 0.048, 5.45, 2, 0.015), this.brassMat);
     trim.position.y = 0.24;
     this.root.add(trim);
     [[-2.9, -2.2], [2.9, -2.2], [-2.9, 2.2], [2.9, 2.2]].forEach(([fx, fz]) => {
-      const foot = new Mesh(new CylinderGeometry(0.32, 0.28, 0.22, 20), this.brassMat);
+      const foot = new Mesh(new CylinderGeometry(0.32, 0.26, 0.22, 24), this.brassMat);
       foot.position.set(fx, 0.11, fz);
       foot.castShadow = true;
       this.root.add(foot);
+      this._addContactShadow(this.root, 0.92, 0.92, fx, 8e-3, fz, 0.82);
     });
-    const powerKnob = new Mesh(new CylinderGeometry(0.24, 0.26, 0.18, 20), this.matteBlackMat);
+    const powerKnob = new Mesh(new CylinderGeometry(0.24, 0.27, 0.18, 24), this.matteBlackMat);
     powerKnob.position.set(-2.75, 0.94, 2.05);
     this.root.add(powerKnob);
-    const strobeHousing = new Mesh(new CylinderGeometry(0.11, 0.14, 0.24, 14), this.brushedMetalMat);
+    const powerCap = new Mesh(
+      new CylinderGeometry(0.2, 0.2, 0.02, 24),
+      new MeshStandardMaterial({ color: 3882823, roughness: 0.45, metalness: 0.75 })
+    );
+    powerCap.position.set(-2.75, 1.035, 2.05);
+    this.root.add(powerCap);
+    const strobeHousing = new Mesh(new CylinderGeometry(0.11, 0.14, 0.24, 16), this.brushedMetalMat);
     strobeHousing.position.set(-2.45, 0.98, 1.55);
     this.root.add(strobeHousing);
     const strobeBulb = new Mesh(new SphereGeometry(0.06, 12, 10), this.strobeLedMat);
@@ -21239,7 +22156,7 @@ class TurntableBuilder {
     const pitchTrack = new Mesh(new BoxGeometry(0.14, 0.03, 1.45), this.matteBlackMat);
     pitchTrack.position.set(2.85, 0.89, 1.45);
     this.root.add(pitchTrack);
-    const pitchKnob = new Mesh(new BoxGeometry(0.28, 0.14, 0.22), this.brushedMetalMat);
+    const pitchKnob = new Mesh(new RoundedBoxGeometry(0.28, 0.14, 0.22, 2, 0.02), this.brushedMetalMat);
     pitchKnob.position.set(2.85, 0.96, 1.45);
     this.root.add(pitchKnob);
   }
@@ -21271,8 +22188,11 @@ class TurntableBuilder {
     const vinylRim = new Mesh(new CylinderGeometry(2.28, 2.28, 0.024, 72, 1, true), this.matteBlackMat);
     vinylRim.position.y = 0.25;
     this.platterGroup.add(vinylRim);
-    const spindle = new Mesh(new CylinderGeometry(0.045, 0.045, 0.34, 16), this.brushedMetalMat);
-    spindle.position.y = 0.32;
+    const spindleCollar = new Mesh(new CylinderGeometry(0.085, 0.095, 0.028, 24), this.brassMat);
+    spindleCollar.position.y = 0.276;
+    this.platterGroup.add(spindleCollar);
+    const spindle = new Mesh(new CylinderGeometry(0.036, 0.038, 0.24, 18), this.brushedMetalMat);
+    spindle.position.y = 0.36;
     this.platterGroup.add(spindle);
   }
   _buildTonearm() {
@@ -21282,18 +22202,47 @@ class TurntableBuilder {
     const ringBase = new Mesh(new CylinderGeometry(0.62, 0.68, 0.14, 32), this.matteBlackMat);
     ringBase.position.y = 0.07;
     this.tonearmBase.add(ringBase);
-    const gimbalRing = new Mesh(new TorusGeometry(0.28, 0.045, 10, 24), this.brushedMetalMat);
-    gimbalRing.position.y = 0.42;
-    this.tonearmBase.add(gimbalRing);
+    const antiSkate = new Mesh(new CylinderGeometry(0.11, 0.11, 0.12, 18), this.brassMat);
+    antiSkate.position.set(0.46, 0.16, 0.24);
+    this.tonearmBase.add(antiSkate);
+    const vtaRing = new Mesh(new CylinderGeometry(0.46, 0.5, 0.1, 32), this.brushedMetalMat);
+    vtaRing.position.y = 0.18;
+    this.tonearmBase.add(vtaRing);
+    const gimbalBlock = new Mesh(new CylinderGeometry(0.24, 0.26, 0.34, 24), this.matteBlackMat);
+    gimbalBlock.position.y = 0.36;
+    gimbalBlock.castShadow = true;
+    this.tonearmBase.add(gimbalBlock);
+    [-0.19, 0.19].forEach((px2) => {
+      const pillar = new Mesh(new BoxGeometry(0.06, 0.3, 0.12), this.brushedMetalMat);
+      pillar.position.set(px2, 0.44, 0);
+      this.tonearmBase.add(pillar);
+    });
+    const bridgeCap = new Mesh(new BoxGeometry(0.44, 0.055, 0.14), this.brushedMetalMat);
+    bridgeCap.position.set(0, 0.59, 0);
+    this.tonearmBase.add(bridgeCap);
+    const pivotScrew = new Mesh(new CylinderGeometry(0.06, 0.06, 0.04, 16), this.brassMat);
+    pivotScrew.position.set(0, 0.63, 0);
+    this.tonearmBase.add(pivotScrew);
+    const restPost = new Mesh(new CylinderGeometry(0.05, 0.06, 0.34, 14), this.matteBlackMat);
+    restPost.position.set(0.24, 0.17, 1.45);
+    this.tonearmBase.add(restPost);
+    const restCradle = new Mesh(new TorusGeometry(0.08, 0.022, 8, 16, Math.PI), this.brushedMetalMat);
+    restCradle.position.set(0.24, 0.36, 1.45);
+    restCradle.rotation.z = Math.PI;
+    this.tonearmBase.add(restCradle);
     this.tonearmYawPivot = new Group();
     this.tonearmYawPivot.position.y = 0.42;
     this.tonearmBase.add(this.tonearmYawPivot);
     this.tonearmLiftPivot = new Group();
     this.tonearmYawPivot.add(this.tonearmLiftPivot);
-    const counterweight = new Mesh(new CylinderGeometry(0.16, 0.16, 0.38, 20), this.brassMat);
+    const counterweight = new Mesh(new CylinderGeometry(0.15, 0.15, 0.34, 24), this.brassMat);
     counterweight.rotation.x = Math.PI / 2;
     counterweight.position.z = -0.58;
     this.tonearmLiftPivot.add(counterweight);
+    const dialRing = new Mesh(new CylinderGeometry(0.158, 0.158, 0.08, 24), this.matteBlackMat);
+    dialRing.rotation.x = Math.PI / 2;
+    dialRing.position.z = -0.43;
+    this.tonearmLiftPivot.add(dialRing);
     const curve = new CatmullRomCurve3([
       new Vector3(0, 0, -0.5),
       new Vector3(0, 0, 0.8),
@@ -21301,19 +22250,34 @@ class TurntableBuilder {
       new Vector3(-0.22, -0.02, 2.75),
       new Vector3(-0.48, -0.04, 3.35)
     ]);
-    const tubeGeo = new TubeGeometry(curve, 32, 0.036, 12, false);
+    const tubeGeo = new TubeGeometry(curve, 36, 0.036, 12, false);
     const tube = new Mesh(tubeGeo, this.brushedMetalMat);
     tube.castShadow = true;
     this.tonearmLiftPivot.add(tube);
-    const headshell = new Mesh(new BoxGeometry(0.2, 0.09, 0.44), this.matteBlackMat);
-    headshell.position.set(-0.56, -0.05, 3.55);
-    headshell.rotation.y = -0.44;
+    const headshell = new Mesh(new RoundedBoxGeometry(0.2, 0.075, 0.44, 2, 0.015), this.matteBlackMat);
+    headshell.position.set(-0.56, -0.04, 3.55);
+    headshell.rotation.y = -0.42;
     headshell.castShadow = true;
     this.tonearmLiftPivot.add(headshell);
-    const cartridge = new Mesh(new BoxGeometry(0.14, 0.14, 0.24), this.brassMat);
-    cartridge.position.set(-0.56, -0.14, 3.55);
-    cartridge.rotation.y = -0.44;
+    const fingerLift = new Mesh(new CylinderGeometry(0.012, 0.012, 0.22, 8), this.brushedMetalMat);
+    fingerLift.position.set(-0.42, -0.03, 3.58);
+    fingerLift.rotation.z = Math.PI / 2 - 0.2;
+    this.tonearmLiftPivot.add(fingerLift);
+    const cartridge = new Mesh(new BoxGeometry(0.14, 0.08, 0.24), this.brassMat);
+    cartridge.position.set(-0.56, -0.095, 3.55);
+    cartridge.rotation.y = -0.42;
     this.tonearmLiftPivot.add(cartridge);
+    const stylus = new Mesh(new ConeGeometry(0.022, 0.055, 8), this.brushedMetalMat);
+    stylus.position.set(-0.58, -0.148, 3.58);
+    stylus.rotation.x = Math.PI;
+    this.tonearmLiftPivot.add(stylus);
+    const hitBox = new Mesh(
+      new BoxGeometry(1.15, 0.55, 4.3),
+      new MeshBasicMaterial({ visible: false })
+    );
+    hitBox.position.set(-0.22, -0.04, 1.85);
+    this.tonearmLiftPivot.add(hitBox);
+    this.tonearmHitMeshes = [hitBox, tube, headshell, cartridge, ringBase];
   }
   _buildAlbumDisplayStand(initialCoverTex) {
     this.sleeveGroup = new Group();
@@ -21321,19 +22285,20 @@ class TurntableBuilder {
     this.sleeveGroup.rotation.y = 0.5;
     this.sleeveGroup.scale.setScalar(0.7);
     this.scene.add(this.sleeveGroup);
-    const easelBase = new Mesh(new BoxGeometry(3.5, 0.22, 1.05), this.walnutMat);
+    this._addContactShadow(this.sleeveGroup, 4.4, 2.2, 0, 7e-3, 0.05, 0.78);
+    const easelBase = new Mesh(new RoundedBoxGeometry(3.5, 0.22, 1.05, 3, 0.04), this.walnutMat);
     easelBase.position.y = 0.11;
     easelBase.castShadow = true;
     easelBase.receiveShadow = true;
     this.sleeveGroup.add(easelBase);
-    const brassLip = new Mesh(new BoxGeometry(3.45, 0.08, 0.08), this.brassMat);
+    const brassLip = new Mesh(new RoundedBoxGeometry(3.45, 0.08, 0.08, 2, 0.015), this.brassMat);
     brassLip.position.set(0, 0.25, 0.36);
     this.sleeveGroup.add(brassLip);
     this.jacketPivot = new Group();
     this.jacketPivot.position.set(0, 2.02, 0.05);
     this.jacketPivot.rotation.x = -0.16;
     this.sleeveGroup.add(this.jacketPivot);
-    const sideMat = new MeshStandardMaterial({ color: 1841946, roughness: 0.75 });
+    const sideMat = new MeshStandardMaterial({ color: 1841946, roughness: 0.78 });
     const jacketMats = [sideMat, sideMat, sideMat, sideMat, this.albumFrontMat, sideMat];
     this.jacketMesh = new Mesh(new BoxGeometry(3.65, 3.65, 0.085), jacketMats);
     this.jacketMesh.castShadow = true;
@@ -21341,10 +22306,13 @@ class TurntableBuilder {
     this.jacketPivot.add(this.jacketMesh);
     const innerSleeve = new Mesh(
       new BoxGeometry(0.16, 3.5, 0.04),
-      new MeshStandardMaterial({ color: 15459540, roughness: 0.85 })
+      new MeshStandardMaterial({ color: 15130315, roughness: 0.88 })
     );
     innerSleeve.position.set(1.86, 0, 0);
     this.jacketPivot.add(innerSleeve);
+  }
+  pickTonearm(raycaster) {
+    return raycaster.intersectObjects(this.tonearmHitMeshes, false).length > 0;
   }
   setRoomTheme(theme) {
     this.plinthMesh.material = theme === "neon" ? this.obsidianPlinthMat : this.walnutMat;
@@ -21383,11 +22351,11 @@ class TurntableBuilder {
       this.jacketPivot.position.y = 2.02;
     }
     const wantDrop = this.playing && this.swapAnimTimer <= 0.12 ? 1 : 0;
-    this.armProgress = MathUtils.lerp(this.armProgress, wantDrop, Math.min(1, dt * 3.2));
+    this.armProgress = MathUtils.lerp(this.armProgress, wantDrop, Math.min(1, dt * 3));
     const trackSweep = Math.sin(elapsed * 0.04) * 0.04;
-    this.tonearmYawPivot.rotation.y = MathUtils.lerp(0.06, 0.46 + trackSweep, this.armProgress);
+    this.tonearmYawPivot.rotation.y = MathUtils.lerp(0.16, -0.46 + trackSweep, this.armProgress);
     const arcLift = Math.sin(this.armProgress * Math.PI) * 0.14;
-    this.tonearmLiftPivot.rotation.x = -(arcLift + (1 - this.armProgress) * 0.06);
+    this.tonearmLiftPivot.rotation.x = -(arcLift + (1 - this.armProgress) * 0.05);
     this.vinylMaterial.uniforms.uCameraPos.value.copy(cameraPos);
     this.vinylMaterial.uniforms.uSpinAngle.value = this.spinAngle;
     this.vinylMaterial.uniforms.uAudioEnergy.value = audioEnergy;
@@ -21410,11 +22378,15 @@ class RoomAmbience {
     const deskTex = woodTex.clone();
     deskTex.repeat.set(6, 4);
     deskTex.needsUpdate = true;
+    const deskPbr = createWoodPbrMaps(woodTex, 6, 4);
     this.walnutDeskMat = new MeshStandardMaterial({
       map: deskTex,
-      color: 11041877,
-      roughness: 0.5,
-      metalness: 0.12
+      bumpMap: deskPbr.bumpMap,
+      bumpScale: 0.024,
+      roughnessMap: deskPbr.roughnessMap,
+      color: 10187085,
+      roughness: 0.62,
+      metalness: 0.08
     });
     this.neonDeskMat = new MeshStandardMaterial({
       color: 592658,
@@ -21437,34 +22409,48 @@ class RoomAmbience {
     this.scene.add(this.wallMesh);
   }
   _buildLighting() {
-    this.hemi = new HemisphereLight(16770764, 1380888, 0.55);
+    this.hemi = new HemisphereLight(16768960, 789006, 0.22);
     this.scene.add(this.hemi);
-    this.keySpot = new SpotLight(16768952, 46, 28, Math.PI * 0.34, 0.65, 1.45);
-    this.keySpot.position.set(4.6, 8.8, 4.2);
-    this.keySpot.target.position.set(0.2, 0.8, 0);
+    this.keySpot = new SpotLight(16766888, 22, 26, Math.PI * 0.27, 0.85, 1.55);
+    this.keySpot.position.set(4.6, 8.6, 4.4);
+    this.keySpot.target.position.set(0.1, 0.7, 0.2);
     this.keySpot.castShadow = true;
     this.keySpot.shadow.mapSize.set(2048, 2048);
     this.keySpot.shadow.bias = -4e-4;
     this.scene.add(this.keySpot, this.keySpot.target);
-    this.primaryWash = new PointLight(16751964, 18, 22, 1.5);
-    this.primaryWash.position.set(-4.2, 4.6, -4.4);
+    this.primaryWash = new PointLight(16751964, 6.5, 20, 1.6);
+    this.primaryWash.position.set(-4.2, 4.4, -4.4);
     this.scene.add(this.primaryWash);
-    this.secondaryRim = new PointLight(6211839, 12, 20, 1.5);
-    this.secondaryRim.position.set(6.2, 3.8, -3.5);
+    this.secondaryRim = new PointLight(6211839, 4.5, 18, 1.6);
+    this.secondaryRim.position.set(6.2, 3.6, -3.5);
     this.scene.add(this.secondaryRim);
   }
   _buildAudioHalo() {
-    const ringGeo = new RingGeometry(2.44, 2.66, 96);
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext("2d");
+    const g = ctx.createRadialGradient(128, 128, 86, 128, 128, 126);
+    g.addColorStop(0, "rgba(255,255,255,0.0)");
+    g.addColorStop(0.42, "rgba(255,255,255,0.55)");
+    g.addColorStop(0.72, "rgba(255,255,255,0.16)");
+    g.addColorStop(1, "rgba(255,255,255,0.0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+    const tex = new CanvasTexture(c);
+    tex.needsUpdate = true;
+    const ringGeo = new PlaneGeometry(5.65, 5.65);
     ringGeo.rotateX(-Math.PI / 2);
     this.haloMat = new MeshBasicMaterial({
-      color: 16751964,
+      map: tex,
+      color: 16757611,
       transparent: true,
-      opacity: 0.25,
+      opacity: 0.14,
       blending: AdditiveBlending,
       depthWrite: false
     });
     this.haloMesh = new Mesh(ringGeo, this.haloMat);
-    this.haloMesh.position.set(0.57, 0.905, 0.25);
+    this.haloMesh.position.set(0.57, 0.904, 0.25);
     this.scene.add(this.haloMesh);
   }
   _buildDustMotes() {
@@ -21502,34 +22488,34 @@ class RoomAmbience {
     this.theme = theme;
     if (theme === "neon") {
       this.deskMesh.material = this.neonDeskMat;
-      this.wallMat.color.setHex(460815);
-      this.keySpot.intensity = 22;
+      this.wallMat.color.setHex(329227);
+      this.keySpot.intensity = 12;
       this.keySpot.color.setHex(14083839);
-      this.hemi.intensity = 0.3;
-      this.scene.fog.color.setHex(395021);
-      this.scene.background.setHex(395021);
+      this.hemi.intensity = 0.14;
+      this.scene.fog.color.setHex(329227);
+      this.scene.background.setHex(329227);
     } else {
       this.deskMesh.material = this.walnutDeskMat;
-      this.wallMat.color.setHex(1446416);
-      this.keySpot.intensity = 46;
-      this.keySpot.color.setHex(16768952);
-      this.hemi.intensity = 0.55;
-      this.scene.fog.color.setHex(1051915);
-      this.scene.background.setHex(1051915);
+      this.wallMat.color.setHex(1051915);
+      this.keySpot.intensity = 22;
+      this.keySpot.color.setHex(16766888);
+      this.hemi.intensity = 0.22;
+      this.scene.fog.color.setHex(723208);
+      this.scene.background.setHex(723208);
     }
   }
   update(dt, elapsed, audioEnergy = 0) {
     this.currentPrimary.lerp(this.targetPrimary, Math.min(1, dt * 2.2));
     this.currentSecondary.lerp(this.targetSecondary, Math.min(1, dt * 2.2));
-    const neonBoost = this.theme === "neon" ? 1.85 : 1;
+    const neonBoost = this.theme === "neon" ? 1.55 : 1;
     this.primaryWash.color.copy(this.currentPrimary);
-    this.primaryWash.intensity = (16 + audioEnergy * 18) * neonBoost;
+    this.primaryWash.intensity = (6 + audioEnergy * 7) * neonBoost;
     this.secondaryRim.color.copy(this.currentSecondary);
-    this.secondaryRim.intensity = (10 + audioEnergy * 14) * neonBoost;
-    this.haloMat.color.copy(this.currentPrimary);
+    this.secondaryRim.intensity = (4.2 + audioEnergy * 5) * neonBoost;
+    this.haloMat.color.copy(this.theme === "neon" ? this.currentPrimary : new Color(16758126));
     const breath = 0.5 + 0.5 * Math.sin(elapsed * 1.4);
-    this.haloMat.opacity = (this.theme === "neon" ? 0.34 : 0.14) + breath * 0.08 + audioEnergy * 0.55;
-    this.haloMesh.scale.setScalar(1 + audioEnergy * 0.055);
+    this.haloMat.opacity = (this.theme === "neon" ? 0.26 : 0.08) + breath * 0.04 + audioEnergy * 0.22;
+    this.haloMesh.scale.setScalar(1 + audioEnergy * 0.03);
     this.moteMat.color.copy(this.theme === "neon" ? this.currentPrimary : new Color(16769202));
     const pos = this.motes.geometry.attributes.position;
     for (let i = 0; i < this.motePhases.length; i++) {
@@ -21567,11 +22553,15 @@ class RecordWall {
     const slatTex = woodTexture.clone();
     slatTex.repeat.set(0.18, 2.4);
     slatTex.needsUpdate = true;
+    const slatPbr = createWoodPbrMaps(woodTexture, 0.18, 2.4);
     this.slatMat = new MeshStandardMaterial({
       map: slatTex,
-      color: 8017208,
-      roughness: 0.52,
-      metalness: 0.06
+      bumpMap: slatPbr.bumpMap,
+      bumpScale: 0.02,
+      roughnessMap: slatPbr.roughnessMap,
+      color: 7754038,
+      roughness: 0.66,
+      metalness: 0.04
     });
     const count = 100;
     const slatGeo = new BoxGeometry(0.17, 7.2, 0.2);
@@ -21587,7 +22577,15 @@ class RecordWall {
     this.group.add(slats);
   }
   _buildShelfRails() {
-    const brass = new MeshStandardMaterial({ color: 14266726, roughness: 0.3, metalness: 0.9 });
+    const metalPbr = createBrushedMetalMaps();
+    const brass = new MeshStandardMaterial({
+      color: 13937244,
+      bumpMap: metalPbr.bumpMap,
+      bumpScale: 5e-3,
+      roughnessMap: metalPbr.roughnessMap,
+      roughness: 0.34,
+      metalness: 0.9
+    });
     [0.26, 2.36].forEach((y) => {
       const rail = new Mesh(new BoxGeometry(12.2, 0.07, 0.34), brass);
       rail.position.set(0, y, 0.22);
@@ -21606,6 +22604,7 @@ class RecordWall {
     const size = 1.55;
     const gapX = 2;
     const rowYs = [1.08, 3.18];
+    const sleevePbr = createSleeveMaps();
     records.slice(0, perRow * 2).forEach((rec, i) => {
       const row = Math.floor(i / perRow);
       const col = i % perRow;
@@ -21613,18 +22612,22 @@ class RecordWall {
       g.position.set((col - (perRow - 1) / 2) * gapX, rowYs[row], 0.3);
       g.rotation.x = -0.05;
       const frame = new Mesh(
-        new BoxGeometry(size + 0.1, size + 0.1, 0.05),
-        new MeshStandardMaterial({ color: 1380879, roughness: 0.5, metalness: 0.4 })
+        new BoxGeometry(size + 0.08, size + 0.08, 0.05),
+        new MeshStandardMaterial({ color: 1380879, roughness: 0.65, metalness: 0.25 })
       );
       frame.position.z = -0.03;
       g.add(frame);
-      const mat = new MeshStandardMaterial({
+      const mat = new MeshPhysicalMaterial({
         map: thumbTextures[i] || null,
-        roughness: 0.55,
-        metalness: 0.02,
-        emissive: new Color(0),
-        emissiveMap: thumbTextures[i] || null,
-        emissiveIntensity: 0
+        color: 13156532,
+        roughnessMap: sleevePbr.roughnessMap,
+        bumpMap: sleevePbr.bumpMap,
+        bumpScale: 4e-3,
+        roughness: 0.76,
+        metalness: 0,
+        clearcoat: 0.12,
+        clearcoatRoughness: 0.46,
+        envMapIntensity: 0.3
       });
       const cover = new Mesh(new PlaneGeometry(size, size), mat);
       cover.userData.slotIndex = i;
@@ -21659,9 +22662,6 @@ class RecordWall {
       slot.group.position.z = MathUtils.lerp(slot.group.position.z, targetZ, Math.min(1, dt * 8));
       const s = MathUtils.lerp(slot.group.scale.x, targetScale, Math.min(1, dt * 8));
       slot.group.scale.setScalar(s);
-      const glow = isCurrent ? 0.42 : isHover ? 0.2 : 0;
-      slot.mat.emissiveIntensity = MathUtils.lerp(slot.mat.emissiveIntensity, glow, Math.min(1, dt * 6));
-      slot.mat.emissive.setRGB(1, 1, 1);
       slot.frame.material.color.lerp(isCurrent ? accentColor : new Color(1380879), Math.min(1, dt * 5));
     });
   }
@@ -21676,7 +22676,7 @@ function makeGlowTexture(inner = "rgba(255,214,150,1)", outer = "rgba(255,170,70
   const ctx = c.getContext("2d");
   const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
   g.addColorStop(0, inner);
-  g.addColorStop(0.35, "rgba(255,190,110,0.45)");
+  g.addColorStop(0.35, "rgba(255,190,110,0.42)");
   g.addColorStop(1, outer);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 128);
@@ -21684,102 +22684,241 @@ function makeGlowTexture(inner = "rgba(255,214,150,1)", outer = "rgba(255,170,70
   tex.colorSpace = SRGBColorSpace;
   return tex;
 }
+const coffeeVert = (
+  /* glsl */
+  `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`
+);
+const coffeeFrag = (
+  /* glsl */
+  `
+  uniform sampler2D uMap;
+  uniform float uTime;
+  uniform float uRippleTime;
+  uniform float uEnergy;
+  varying vec2 vUv;
+
+  void main() {
+    vec2 p = (vUv - 0.5) * 2.0;
+    float r = length(p);
+    if (r > 1.0) discard;
+
+    // 點擊後由中心向外擴散嘅真實同心水波紋＋音樂微震波
+    float dt = uTime - uRippleTime;
+    float env = exp(-dt * 1.45) * step(0.0, dt) * step(dt, 4.5);
+    float front = dt * 1.35;
+    float ringEnv = exp(-pow((r - front) * 4.2, 2.0)) + 0.55 * exp(-pow((r - front + 0.28) * 5.0, 2.0));
+    float wave = sin(r * 28.0 - dt * 16.0) * env * (0.35 + 0.65 * ringEnv);
+    // 細微音樂低音共振微紋
+    float micro = sin(r * 22.0 - uTime * 5.2) * uEnergy * 0.06;
+    float totalWave = wave + micro;
+
+    vec2 dir = r > 0.001 ? p / r : vec2(0.0);
+    vec2 uv = clamp(vUv + dir * totalWave * 0.028, 0.02, 0.98);
+    vec3 col = texture2D(uMap, uv).rgb;
+
+    // 波峰捕捉暖色枱燈高光，令水波立體可見
+    float spec = pow(max(0.0, totalWave * 0.85 + 0.15), 2.2) * env * 0.85;
+    float rim = smoothstep(0.75, 1.0, r) * 0.25;
+    col = col * (1.0 - rim) + vec3(1.0, 0.9, 0.72) * spec;
+
+    gl_FragColor = vec4(col, 1.0);
+  }
+`
+);
 class DeskProps {
   constructor(scene) {
     this.scene = scene;
     this.group = new Group();
     scene.add(this.group);
     this.steam = [];
+    this.lampHitMeshes = [];
+    this.coffeeHitMeshes = [];
+    this.lampOn = true;
+    this.lampBrightness = 1;
+    this.lampSwingAngle = 0;
+    this.lampSwingVel = 0;
+    this.steamBoost = 0;
+    this.theme = "walnut";
+    this.elapsed = 0;
+    this.contactShadowTex = createContactShadowTexture();
+    this.metalPbr = createBrushedMetalMaps();
     this._buildLamp();
     this._buildCoffeeCup();
   }
+  _addContactShadow(parent, size, x, y, z, opacity = 0.72) {
+    const m = new Mesh(
+      new PlaneGeometry(size, size),
+      new MeshBasicMaterial({
+        map: this.contactShadowTex,
+        transparent: true,
+        opacity,
+        depthWrite: false
+      })
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, y, z);
+    parent.add(m);
+  }
   _buildLamp() {
-    const brass = new MeshStandardMaterial({ color: 14266726, roughness: 0.3, metalness: 0.9 });
+    const brass = new MeshStandardMaterial({
+      color: 14069088,
+      bumpMap: this.metalPbr.bumpMap,
+      bumpScale: 5e-3,
+      roughnessMap: this.metalPbr.roughnessMap,
+      roughness: 0.3,
+      metalness: 0.92
+    });
     const dark = new MeshStandardMaterial({ color: 1709586, roughness: 0.55, metalness: 0.55 });
     const lamp = new Group();
-    lamp.position.set(6.1, 0, -2.9);
-    const base2 = new Mesh(new CylinderGeometry(0.62, 0.74, 0.16, 32), brass);
-    base2.position.y = 0.08;
+    lamp.position.set(6, 0, -2.7);
+    this._addContactShadow(lamp, 2.2, 0, 6e-3, 0, 0.75);
+    const base2 = new Mesh(new CylinderGeometry(0.56, 0.74, 0.18, 32), brass);
+    base2.position.y = 0.09;
     base2.castShadow = true;
     lamp.add(base2);
-    const pole = new Mesh(new CylinderGeometry(0.045, 0.055, 2.5, 12), brass);
+    const pole = new Mesh(new CylinderGeometry(0.045, 0.055, 2.5, 14), brass);
     pole.position.y = 1.4;
     pole.castShadow = true;
     lamp.add(pole);
-    const arm = new Mesh(new CylinderGeometry(0.04, 0.04, 1.6, 12), brass);
-    arm.position.set(-0.62, 2.62, 0);
-    arm.rotation.z = Math.PI / 2 - 0.38;
+    this.lampPivot = new Group();
+    this.lampPivot.position.set(0, 2.6, 0);
+    lamp.add(this.lampPivot);
+    const arm = new Mesh(new CylinderGeometry(0.04, 0.04, 1.55, 14), brass);
+    arm.position.set(-0.62, 0.02, 0);
+    arm.rotation.z = Math.PI / 2 - 0.36;
     arm.castShadow = true;
-    lamp.add(arm);
-    const shadeGroup = new Group();
-    shadeGroup.position.set(-1.38, 2.5, 0);
-    shadeGroup.rotation.z = 0.42;
-    lamp.add(shadeGroup);
-    const shade = new Mesh(
-      new ConeGeometry(0.74, 0.88, 36, 1, true),
-      new MeshStandardMaterial({ color: 2046513, roughness: 0.45, metalness: 0.35, side: DoubleSide })
-    );
-    shade.position.y = 0.08;
+    this.lampPivot.add(arm);
+    this.shadeGroup = new Group();
+    this.shadeGroup.position.set(-1.34, -0.1, 0);
+    this.shadeGroup.rotation.z = 0.38;
+    this.lampPivot.add(this.shadeGroup);
+    const shadePts = [
+      new Vector2(0.1, 0.52),
+      new Vector2(0.24, 0.48),
+      new Vector2(0.46, 0.32),
+      new Vector2(0.66, 0.04),
+      new Vector2(0.76, -0.26),
+      new Vector2(0.73, -0.28)
+    ];
+    const shadeMat = new MeshPhysicalMaterial({
+      color: 1652781,
+      roughness: 0.28,
+      metalness: 0.35,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.18,
+      side: DoubleSide
+    });
+    const shade = new Mesh(new LatheGeometry(shadePts, 36), shadeMat);
     shade.castShadow = true;
-    shadeGroup.add(shade);
-    const inner = new Mesh(
-      new ConeGeometry(0.7, 0.84, 36, 1, true),
-      new MeshBasicMaterial({ color: 16767392, side: BackSide })
-    );
-    inner.position.y = 0.08;
-    shadeGroup.add(inner);
-    this.bulb = new Mesh(
-      new SphereGeometry(0.17, 18, 14),
-      new MeshBasicMaterial({ color: 16773584 })
-    );
-    this.bulb.position.y = -0.12;
-    shadeGroup.add(this.bulb);
+    this.shadeGroup.add(shade);
+    this.innerShadeMat = new MeshBasicMaterial({ color: 16766874, side: BackSide });
+    const inner = new Mesh(new LatheGeometry(shadePts.map((p) => new Vector2(Math.max(0.05, p.x - 0.03), p.y - 0.01)), 32), this.innerShadeMat);
+    this.shadeGroup.add(inner);
+    const chain = new Mesh(new CylinderGeometry(0.01, 0.01, 0.52, 8), brass);
+    chain.position.set(0.18, -0.42, 0.08);
+    this.shadeGroup.add(chain);
+    const pullBead = new Mesh(new SphereGeometry(0.042, 12, 10), brass);
+    pullBead.position.set(0.18, -0.68, 0.08);
+    this.shadeGroup.add(pullBead);
+    this.bulbMat = new MeshStandardMaterial({
+      color: 16774100,
+      emissive: new Color(16763256),
+      emissiveIntensity: 3.2,
+      roughness: 0.2
+    });
+    this.bulb = new Mesh(new SphereGeometry(0.15, 18, 14), this.bulbMat);
+    this.bulb.position.y = -0.05;
+    this.shadeGroup.add(this.bulb);
     const glow = new Sprite(new SpriteMaterial({
       map: makeGlowTexture(),
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.72,
       blending: AdditiveBlending,
       depthWrite: false
     }));
-    glow.scale.set(3.4, 3.4, 1);
-    glow.position.set(0, -0.2, 0.15);
-    shadeGroup.add(glow);
+    glow.scale.set(3.1, 3.1, 1);
+    glow.position.set(0, -0.18, 0.14);
+    this.shadeGroup.add(glow);
     this.lampGlow = glow;
-    const cap = new Mesh(new CylinderGeometry(0.1, 0.1, 0.1, 14), dark);
+    const cap = new Mesh(new CylinderGeometry(0.11, 0.11, 0.12, 16), dark);
     cap.position.y = 0.55;
-    shadeGroup.add(cap);
-    this.lampLight = new PointLight(16763274, 9, 11, 1.6);
-    this.lampLight.position.set(-1.38, 2.1, 0.5);
-    lamp.add(this.lampLight);
+    this.shadeGroup.add(cap);
+    this.lampLight = new PointLight(16762754, 10, 13, 1.55);
+    this.lampLight.position.set(0, -0.4, 0.35);
+    this.shadeGroup.add(this.lampLight);
+    const lampHit = new Mesh(new SphereGeometry(1.1, 12, 10), new MeshBasicMaterial({ visible: false }));
+    lampHit.position.set(0, 0.05, 0);
+    this.shadeGroup.add(lampHit);
+    this.lampHitMeshes = [lampHit, shade, base2, pole];
     this.group.add(lamp);
   }
   _buildCoffeeCup() {
     const cupGroup = new Group();
-    cupGroup.position.set(-3.5, 0, 3);
-    const ceramic = new MeshStandardMaterial({ color: 15854044, roughness: 0.28, metalness: 0.05 });
-    const cup = new Mesh(new CylinderGeometry(0.32, 0.24, 0.42, 28, 1, true), ceramic);
-    cup.position.y = 0.21;
+    cupGroup.position.set(-3.45, 0, 2.95);
+    this._addContactShadow(cupGroup, 1.48, 0, 6e-3, 0, 0.78);
+    const ceramic = new MeshPhysicalMaterial({
+      color: 15656149,
+      roughness: 0.22,
+      metalness: 0.02,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.14
+    });
+    const cupPts = [
+      new Vector2(0, 0.04),
+      new Vector2(0.22, 0.04),
+      new Vector2(0.27, 0.1),
+      new Vector2(0.32, 0.24),
+      new Vector2(0.35, 0.42),
+      new Vector2(0.34, 0.45),
+      new Vector2(0.31, 0.44),
+      new Vector2(0.29, 0.25),
+      new Vector2(0.23, 0.1),
+      new Vector2(0, 0.09)
+    ];
+    const cup = new Mesh(new LatheGeometry(cupPts, 36), ceramic);
     cup.castShadow = true;
+    cup.receiveShadow = true;
     cupGroup.add(cup);
-    const bottom = new Mesh(new CylinderGeometry(0.24, 0.24, 0.03, 24), ceramic);
-    bottom.position.y = 0.02;
-    cupGroup.add(bottom);
-    const coffee = new Mesh(
-      new CircleGeometry(0.3, 28),
-      new MeshStandardMaterial({ color: 2364427, roughness: 0.12, metalness: 0.2 })
-    );
-    coffee.rotation.x = -Math.PI / 2;
-    coffee.position.y = 0.37;
-    cupGroup.add(coffee);
-    const handle = new Mesh(new TorusGeometry(0.13, 0.03, 10, 20, Math.PI), ceramic);
-    handle.position.set(0.34, 0.22, 0);
-    handle.rotation.z = -Math.PI / 2;
-    cupGroup.add(handle);
-    const saucer = new Mesh(new CylinderGeometry(0.52, 0.44, 0.05, 32), ceramic);
-    saucer.position.y = 0.025;
+    const saucerPts = [
+      new Vector2(0, 0),
+      new Vector2(0.36, 0),
+      new Vector2(0.46, 0.025),
+      new Vector2(0.56, 0.075),
+      new Vector2(0.55, 0.092),
+      new Vector2(0.42, 0.055),
+      new Vector2(0.25, 0.042),
+      new Vector2(0, 0.042)
+    ];
+    const saucer = new Mesh(new LatheGeometry(saucerPts, 36), ceramic);
+    saucer.castShadow = true;
     saucer.receiveShadow = true;
     cupGroup.add(saucer);
-    const steamTex = makeGlowTexture("rgba(255,255,255,0.9)", "rgba(255,255,255,0)");
+    const handle = new Mesh(new TorusGeometry(0.135, 0.032, 12, 24, Math.PI * 1.05), ceramic);
+    handle.position.set(0.34, 0.25, 0);
+    handle.rotation.z = -Math.PI / 2 - 0.08;
+    handle.castShadow = true;
+    cupGroup.add(handle);
+    this.coffeeMat = new ShaderMaterial({
+      vertexShader: coffeeVert,
+      fragmentShader: coffeeFrag,
+      uniforms: {
+        uMap: { value: createLatteArtTexture() },
+        uTime: { value: 0 },
+        uRippleTime: { value: -10 },
+        uEnergy: { value: 0 }
+      }
+    });
+    const coffee = new Mesh(new CircleGeometry(0.315, 36), this.coffeeMat);
+    coffee.rotation.x = -Math.PI / 2;
+    coffee.position.y = 0.39;
+    cupGroup.add(coffee);
+    const steamTex = makeGlowTexture("rgba(255,248,238,0.75)", "rgba(255,248,238,0)");
     for (let i = 0; i < 12; i++) {
       const sprite = new Sprite(new SpriteMaterial({
         map: steamTex,
@@ -21791,24 +22930,294 @@ class DeskProps {
       cupGroup.add(sprite);
       this.steam.push(sprite);
     }
+    const cupHit = new Mesh(new CylinderGeometry(0.6, 0.6, 0.65, 16), new MeshBasicMaterial({ visible: false }));
+    cupHit.position.y = 0.3;
+    cupGroup.add(cupHit);
+    this.coffeeHitMeshes = [cupHit, cup, saucer, coffee];
     this.cup = cupGroup;
     this.group.add(cupGroup);
   }
-  setTheme(theme) {
-    const neon = theme === "neon";
-    this.lampLight.intensity = neon ? 3.2 : 9;
-    this.lampGlow.material.opacity = neon ? 0.45 : 0.85;
+  pickProp(raycaster) {
+    if (raycaster.intersectObjects(this.lampHitMeshes, false).length > 0) return "lamp";
+    if (raycaster.intersectObjects(this.coffeeHitMeshes, false).length > 0) return "coffee";
+    return null;
   }
-  update(dt, elapsed) {
+  toggleLamp() {
+    this.lampOn = !this.lampOn;
+    this.lampSwingVel += this.lampOn ? 1.55 : -1.55;
+    return this.lampOn;
+  }
+  triggerCoffeeRipple() {
+    this.coffeeMat.uniforms.uRippleTime.value = this.elapsed;
+    this.steamBoost = 1;
+  }
+  setTheme(theme) {
+    this.theme = theme;
+  }
+  update(dt, elapsed, audioEnergy = 0) {
+    this.elapsed = elapsed;
+    const targetB = this.lampOn ? 1 : 0;
+    this.lampBrightness = MathUtils.lerp(this.lampBrightness, targetB, Math.min(1, dt * 8));
+    const damping = 3.2;
+    this.lampSwingVel += (-28 * this.lampSwingAngle - damping * this.lampSwingVel) * dt;
+    this.lampSwingAngle += this.lampSwingVel * dt;
+    this.lampPivot.rotation.z = this.lampSwingAngle * 0.16;
+    this.shadeGroup.rotation.z = 0.38 + this.lampSwingAngle * 0.28;
+    const baseIntensity = this.theme === "neon" ? 2.5 : 6.8;
+    this.lampLight.intensity = baseIntensity * this.lampBrightness;
+    this.bulbMat.emissiveIntensity = 2.4 * this.lampBrightness;
+    this.innerShadeMat.color.setHex(this.lampOn ? 16766874 : 2498844);
+    const flicker = this.lampOn ? Math.sin(elapsed * 6.3) * 0.012 : 0;
+    this.lampGlow.material.opacity = (this.theme === "neon" ? 0.3 : 0.48) * this.lampBrightness + flicker;
+    this.coffeeMat.uniforms.uTime.value = elapsed;
+    this.coffeeMat.uniforms.uEnergy.value = audioEnergy;
+    this.steamBoost = Math.max(0, this.steamBoost - dt * 0.45);
     this.steam.forEach((s) => {
-      const t = (elapsed * 0.16 + s.userData.phase) % 1;
-      const sway = Math.sin(elapsed * 0.9 + s.userData.phase * 9) * 0.1 * t;
-      s.position.set(sway, 0.44 + t * 1.7, sway * 0.6);
-      const size = 0.28 + t * 0.85;
+      const t = (elapsed * 0.13 + s.userData.phase) % 1;
+      const sway = Math.sin(elapsed * 0.8 + s.userData.phase * 9) * 0.08 * t;
+      s.position.set(sway, 0.44 + t * 1.15, sway * 0.5);
+      const size = 0.14 + t * 0.42;
       s.scale.set(size, size, 1);
-      s.material.opacity = Math.sin(t * Math.PI) * 0.22;
+      s.material.opacity = Math.sin(t * Math.PI) * (0.042 + this.steamBoost * 0.08);
     });
-    this.lampGlow.material.opacity += Math.sin(elapsed * 6.3) * 0.015;
+  }
+}
+class RGBELoader extends DataTextureLoader {
+  constructor(manager) {
+    super(manager);
+    this.type = HalfFloatType;
+  }
+  // adapted from http://www.graphics.cornell.edu/~bjw/rgbe.html
+  parse(buffer) {
+    const rgbe_read_error = 1, rgbe_write_error = 2, rgbe_format_error = 3, rgbe_memory_error = 4, rgbe_error = function(rgbe_error_code, msg) {
+      switch (rgbe_error_code) {
+        case rgbe_read_error:
+          throw new Error("THREE.RGBELoader: Read Error: " + (msg || ""));
+        case rgbe_write_error:
+          throw new Error("THREE.RGBELoader: Write Error: " + (msg || ""));
+        case rgbe_format_error:
+          throw new Error("THREE.RGBELoader: Bad File Format: " + (msg || ""));
+        default:
+        case rgbe_memory_error:
+          throw new Error("THREE.RGBELoader: Memory Error: " + (msg || ""));
+      }
+    }, RGBE_VALID_PROGRAMTYPE = 1, RGBE_VALID_FORMAT = 2, RGBE_VALID_DIMENSIONS = 4, NEWLINE = "\n", fgets = function(buffer2, lineLimit, consume) {
+      const chunkSize = 128;
+      lineLimit = !lineLimit ? 1024 : lineLimit;
+      let p = buffer2.pos, i = -1, len = 0, s = "", chunk = String.fromCharCode.apply(null, new Uint16Array(buffer2.subarray(p, p + chunkSize)));
+      while (0 > (i = chunk.indexOf(NEWLINE)) && len < lineLimit && p < buffer2.byteLength) {
+        s += chunk;
+        len += chunk.length;
+        p += chunkSize;
+        chunk += String.fromCharCode.apply(null, new Uint16Array(buffer2.subarray(p, p + chunkSize)));
+      }
+      if (-1 < i) {
+        buffer2.pos += len + i + 1;
+        return s + chunk.slice(0, i);
+      }
+      return false;
+    }, RGBE_ReadHeader = function(buffer2) {
+      const magic_token_re = /^#\?(\S+)/, gamma_re = /^\s*GAMMA\s*=\s*(\d+(\.\d+)?)\s*$/, exposure_re = /^\s*EXPOSURE\s*=\s*(\d+(\.\d+)?)\s*$/, format_re = /^\s*FORMAT=(\S+)\s*$/, dimensions_re = /^\s*\-Y\s+(\d+)\s+\+X\s+(\d+)\s*$/, header = {
+        valid: 0,
+        /* indicate which fields are valid */
+        string: "",
+        /* the actual header string */
+        comments: "",
+        /* comments found in header */
+        programtype: "RGBE",
+        /* listed at beginning of file to identify it after "#?". defaults to "RGBE" */
+        format: "",
+        /* RGBE format, default 32-bit_rle_rgbe */
+        gamma: 1,
+        /* image has already been gamma corrected with given gamma. defaults to 1.0 (no correction) */
+        exposure: 1,
+        /* a value of 1.0 in an image corresponds to <exposure> watts/steradian/m^2. defaults to 1.0 */
+        width: 0,
+        height: 0
+        /* image dimensions, width/height */
+      };
+      let line, match;
+      if (buffer2.pos >= buffer2.byteLength || !(line = fgets(buffer2))) {
+        rgbe_error(rgbe_read_error, "no header found");
+      }
+      if (!(match = line.match(magic_token_re))) {
+        rgbe_error(rgbe_format_error, "bad initial token");
+      }
+      header.valid |= RGBE_VALID_PROGRAMTYPE;
+      header.programtype = match[1];
+      header.string += line + "\n";
+      while (true) {
+        line = fgets(buffer2);
+        if (false === line) break;
+        header.string += line + "\n";
+        if ("#" === line.charAt(0)) {
+          header.comments += line + "\n";
+          continue;
+        }
+        if (match = line.match(gamma_re)) {
+          header.gamma = parseFloat(match[1]);
+        }
+        if (match = line.match(exposure_re)) {
+          header.exposure = parseFloat(match[1]);
+        }
+        if (match = line.match(format_re)) {
+          header.valid |= RGBE_VALID_FORMAT;
+          header.format = match[1];
+        }
+        if (match = line.match(dimensions_re)) {
+          header.valid |= RGBE_VALID_DIMENSIONS;
+          header.height = parseInt(match[1], 10);
+          header.width = parseInt(match[2], 10);
+        }
+        if (header.valid & RGBE_VALID_FORMAT && header.valid & RGBE_VALID_DIMENSIONS) break;
+      }
+      if (!(header.valid & RGBE_VALID_FORMAT)) {
+        rgbe_error(rgbe_format_error, "missing format specifier");
+      }
+      if (!(header.valid & RGBE_VALID_DIMENSIONS)) {
+        rgbe_error(rgbe_format_error, "missing image size specifier");
+      }
+      return header;
+    }, RGBE_ReadPixels_RLE = function(buffer2, w2, h2) {
+      const scanline_width = w2;
+      if (
+        // run length encoding is not allowed so read flat
+        scanline_width < 8 || scanline_width > 32767 || // this file is not run length encoded
+        (2 !== buffer2[0] || 2 !== buffer2[1] || buffer2[2] & 128)
+      ) {
+        return new Uint8Array(buffer2);
+      }
+      if (scanline_width !== (buffer2[2] << 8 | buffer2[3])) {
+        rgbe_error(rgbe_format_error, "wrong scanline width");
+      }
+      const data_rgba = new Uint8Array(4 * w2 * h2);
+      if (!data_rgba.length) {
+        rgbe_error(rgbe_memory_error, "unable to allocate buffer space");
+      }
+      let offset = 0, pos = 0;
+      const ptr_end = 4 * scanline_width;
+      const rgbeStart = new Uint8Array(4);
+      const scanline_buffer = new Uint8Array(ptr_end);
+      let num_scanlines = h2;
+      while (num_scanlines > 0 && pos < buffer2.byteLength) {
+        if (pos + 4 > buffer2.byteLength) {
+          rgbe_error(rgbe_read_error);
+        }
+        rgbeStart[0] = buffer2[pos++];
+        rgbeStart[1] = buffer2[pos++];
+        rgbeStart[2] = buffer2[pos++];
+        rgbeStart[3] = buffer2[pos++];
+        if (2 != rgbeStart[0] || 2 != rgbeStart[1] || (rgbeStart[2] << 8 | rgbeStart[3]) != scanline_width) {
+          rgbe_error(rgbe_format_error, "bad rgbe scanline format");
+        }
+        let ptr = 0, count;
+        while (ptr < ptr_end && pos < buffer2.byteLength) {
+          count = buffer2[pos++];
+          const isEncodedRun = count > 128;
+          if (isEncodedRun) count -= 128;
+          if (0 === count || ptr + count > ptr_end) {
+            rgbe_error(rgbe_format_error, "bad scanline data");
+          }
+          if (isEncodedRun) {
+            const byteValue = buffer2[pos++];
+            for (let i = 0; i < count; i++) {
+              scanline_buffer[ptr++] = byteValue;
+            }
+          } else {
+            scanline_buffer.set(buffer2.subarray(pos, pos + count), ptr);
+            ptr += count;
+            pos += count;
+          }
+        }
+        const l = scanline_width;
+        for (let i = 0; i < l; i++) {
+          let off = 0;
+          data_rgba[offset] = scanline_buffer[i + off];
+          off += scanline_width;
+          data_rgba[offset + 1] = scanline_buffer[i + off];
+          off += scanline_width;
+          data_rgba[offset + 2] = scanline_buffer[i + off];
+          off += scanline_width;
+          data_rgba[offset + 3] = scanline_buffer[i + off];
+          offset += 4;
+        }
+        num_scanlines--;
+      }
+      return data_rgba;
+    };
+    const RGBEByteToRGBFloat = function(sourceArray, sourceOffset, destArray, destOffset) {
+      const e = sourceArray[sourceOffset + 3];
+      const scale = Math.pow(2, e - 128) / 255;
+      destArray[destOffset + 0] = sourceArray[sourceOffset + 0] * scale;
+      destArray[destOffset + 1] = sourceArray[sourceOffset + 1] * scale;
+      destArray[destOffset + 2] = sourceArray[sourceOffset + 2] * scale;
+      destArray[destOffset + 3] = 1;
+    };
+    const RGBEByteToRGBHalf = function(sourceArray, sourceOffset, destArray, destOffset) {
+      const e = sourceArray[sourceOffset + 3];
+      const scale = Math.pow(2, e - 128) / 255;
+      destArray[destOffset + 0] = DataUtils.toHalfFloat(Math.min(sourceArray[sourceOffset + 0] * scale, 65504));
+      destArray[destOffset + 1] = DataUtils.toHalfFloat(Math.min(sourceArray[sourceOffset + 1] * scale, 65504));
+      destArray[destOffset + 2] = DataUtils.toHalfFloat(Math.min(sourceArray[sourceOffset + 2] * scale, 65504));
+      destArray[destOffset + 3] = DataUtils.toHalfFloat(1);
+    };
+    const byteArray = new Uint8Array(buffer);
+    byteArray.pos = 0;
+    const rgbe_header_info = RGBE_ReadHeader(byteArray);
+    const w = rgbe_header_info.width, h = rgbe_header_info.height, image_rgba_data = RGBE_ReadPixels_RLE(byteArray.subarray(byteArray.pos), w, h);
+    let data, type;
+    let numElements;
+    switch (this.type) {
+      case FloatType:
+        numElements = image_rgba_data.length / 4;
+        const floatArray = new Float32Array(numElements * 4);
+        for (let j = 0; j < numElements; j++) {
+          RGBEByteToRGBFloat(image_rgba_data, j * 4, floatArray, j * 4);
+        }
+        data = floatArray;
+        type = FloatType;
+        break;
+      case HalfFloatType:
+        numElements = image_rgba_data.length / 4;
+        const halfArray = new Uint16Array(numElements * 4);
+        for (let j = 0; j < numElements; j++) {
+          RGBEByteToRGBHalf(image_rgba_data, j * 4, halfArray, j * 4);
+        }
+        data = halfArray;
+        type = HalfFloatType;
+        break;
+      default:
+        throw new Error("THREE.RGBELoader: Unsupported type: " + this.type);
+    }
+    return {
+      width: w,
+      height: h,
+      data,
+      header: rgbe_header_info.string,
+      gamma: rgbe_header_info.gamma,
+      exposure: rgbe_header_info.exposure,
+      type
+    };
+  }
+  setDataType(value) {
+    this.type = value;
+    return this;
+  }
+  load(url, onLoad, onProgress, onError) {
+    function onLoadCallback(texture, texData) {
+      switch (texture.type) {
+        case FloatType:
+        case HalfFloatType:
+          texture.colorSpace = LinearSRGBColorSpace;
+          texture.minFilter = LinearFilter;
+          texture.magFilter = LinearFilter;
+          texture.generateMipmaps = false;
+          texture.flipY = true;
+          break;
+      }
+      if (onLoad) onLoad(texture, texData);
+    }
+    return super.load(url, onLoadCallback, onProgress, onError);
   }
 }
 class RoomEnvironment extends Scene {
@@ -21898,26 +23307,914 @@ function createAreaLightMaterial(intensity) {
   material.color.setScalar(intensity);
   return material;
 }
-function applyStudioEnvironment(renderer, scene, intensity = 0.62) {
-  try {
-    const pmrem = new PMREMGenerator(renderer);
-    const envScene = new RoomEnvironment();
-    const target = pmrem.fromScene(envScene, 0.04);
-    scene.environment = target.texture;
-    scene.environmentIntensity = intensity;
-    envScene.traverse((o) => {
-      var _a, _b, _c, _d;
-      (_b = (_a = o.geometry) == null ? void 0 : _a.dispose) == null ? void 0 : _b.call(_a);
-      (_d = (_c = o.material) == null ? void 0 : _c.dispose) == null ? void 0 : _d.call(_c);
-    });
-    pmrem.dispose();
-    return true;
-  } catch {
-    return false;
-  }
+function applyStudioEnvironment(renderer, scene, intensity = 0.72) {
+  const pmrem = new PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  return new Promise((resolve) => {
+    const loader = new RGBELoader();
+    loader.load(
+      "./assets/env_warm_bar_1k.hdr",
+      (hdrTex) => {
+        const envRT = pmrem.fromEquirectangular(hdrTex);
+        scene.environment = envRT.texture;
+        scene.environmentIntensity = intensity;
+        hdrTex.dispose();
+        pmrem.dispose();
+        resolve(true);
+      },
+      void 0,
+      () => {
+        try {
+          const envScene = new RoomEnvironment();
+          const target = pmrem.fromScene(envScene, 0.04);
+          scene.environment = target.texture;
+          scene.environmentIntensity = intensity * 0.75;
+          envScene.traverse((o) => {
+            var _a, _b, _c, _d;
+            (_b = (_a = o.geometry) == null ? void 0 : _a.dispose) == null ? void 0 : _b.call(_a);
+            (_d = (_c = o.material) == null ? void 0 : _c.dispose) == null ? void 0 : _d.call(_c);
+          });
+        } catch {
+        }
+        pmrem.dispose();
+        resolve(false);
+      }
+    );
+  });
 }
 function setEnvironmentIntensity(scene, value) {
   scene.environmentIntensity = value;
+}
+const CopyShader = {
+  name: "CopyShader",
+  uniforms: {
+    "tDiffuse": { value: null },
+    "opacity": { value: 1 }
+  },
+  vertexShader: (
+    /* glsl */
+    `
+
+		varying vec2 vUv;
+
+		void main() {
+
+			vUv = uv;
+			gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+
+		}`
+  ),
+  fragmentShader: (
+    /* glsl */
+    `
+
+		uniform float opacity;
+
+		uniform sampler2D tDiffuse;
+
+		varying vec2 vUv;
+
+		void main() {
+
+			vec4 texel = texture2D( tDiffuse, vUv );
+			gl_FragColor = opacity * texel;
+
+
+		}`
+  )
+};
+class Pass {
+  constructor() {
+    this.isPass = true;
+    this.enabled = true;
+    this.needsSwap = true;
+    this.clear = false;
+    this.renderToScreen = false;
+  }
+  setSize() {
+  }
+  render() {
+    console.error("THREE.Pass: .render() must be implemented in derived pass.");
+  }
+  dispose() {
+  }
+}
+const _camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+class FullscreenTriangleGeometry extends BufferGeometry {
+  constructor() {
+    super();
+    this.setAttribute("position", new Float32BufferAttribute([-1, 3, 0, -1, -1, 0, 3, -1, 0], 3));
+    this.setAttribute("uv", new Float32BufferAttribute([0, 2, 0, 0, 2, 0], 2));
+  }
+}
+const _geometry = new FullscreenTriangleGeometry();
+class FullScreenQuad {
+  constructor(material) {
+    this._mesh = new Mesh(_geometry, material);
+  }
+  dispose() {
+    this._mesh.geometry.dispose();
+  }
+  render(renderer) {
+    renderer.render(this._mesh, _camera);
+  }
+  get material() {
+    return this._mesh.material;
+  }
+  set material(value) {
+    this._mesh.material = value;
+  }
+}
+class ShaderPass extends Pass {
+  constructor(shader, textureID) {
+    super();
+    this.textureID = textureID !== void 0 ? textureID : "tDiffuse";
+    if (shader instanceof ShaderMaterial) {
+      this.uniforms = shader.uniforms;
+      this.material = shader;
+    } else if (shader) {
+      this.uniforms = UniformsUtils.clone(shader.uniforms);
+      this.material = new ShaderMaterial({
+        name: shader.name !== void 0 ? shader.name : "unspecified",
+        defines: Object.assign({}, shader.defines),
+        uniforms: this.uniforms,
+        vertexShader: shader.vertexShader,
+        fragmentShader: shader.fragmentShader
+      });
+    }
+    this.fsQuad = new FullScreenQuad(this.material);
+  }
+  render(renderer, writeBuffer, readBuffer) {
+    if (this.uniforms[this.textureID]) {
+      this.uniforms[this.textureID].value = readBuffer.texture;
+    }
+    this.fsQuad.material = this.material;
+    if (this.renderToScreen) {
+      renderer.setRenderTarget(null);
+      this.fsQuad.render(renderer);
+    } else {
+      renderer.setRenderTarget(writeBuffer);
+      if (this.clear) renderer.clear(renderer.autoClearColor, renderer.autoClearDepth, renderer.autoClearStencil);
+      this.fsQuad.render(renderer);
+    }
+  }
+  dispose() {
+    this.material.dispose();
+    this.fsQuad.dispose();
+  }
+}
+class MaskPass extends Pass {
+  constructor(scene, camera) {
+    super();
+    this.scene = scene;
+    this.camera = camera;
+    this.clear = true;
+    this.needsSwap = false;
+    this.inverse = false;
+  }
+  render(renderer, writeBuffer, readBuffer) {
+    const context = renderer.getContext();
+    const state = renderer.state;
+    state.buffers.color.setMask(false);
+    state.buffers.depth.setMask(false);
+    state.buffers.color.setLocked(true);
+    state.buffers.depth.setLocked(true);
+    let writeValue, clearValue;
+    if (this.inverse) {
+      writeValue = 0;
+      clearValue = 1;
+    } else {
+      writeValue = 1;
+      clearValue = 0;
+    }
+    state.buffers.stencil.setTest(true);
+    state.buffers.stencil.setOp(context.REPLACE, context.REPLACE, context.REPLACE);
+    state.buffers.stencil.setFunc(context.ALWAYS, writeValue, 4294967295);
+    state.buffers.stencil.setClear(clearValue);
+    state.buffers.stencil.setLocked(true);
+    renderer.setRenderTarget(readBuffer);
+    if (this.clear) renderer.clear();
+    renderer.render(this.scene, this.camera);
+    renderer.setRenderTarget(writeBuffer);
+    if (this.clear) renderer.clear();
+    renderer.render(this.scene, this.camera);
+    state.buffers.color.setLocked(false);
+    state.buffers.depth.setLocked(false);
+    state.buffers.color.setMask(true);
+    state.buffers.depth.setMask(true);
+    state.buffers.stencil.setLocked(false);
+    state.buffers.stencil.setFunc(context.EQUAL, 1, 4294967295);
+    state.buffers.stencil.setOp(context.KEEP, context.KEEP, context.KEEP);
+    state.buffers.stencil.setLocked(true);
+  }
+}
+class ClearMaskPass extends Pass {
+  constructor() {
+    super();
+    this.needsSwap = false;
+  }
+  render(renderer) {
+    renderer.state.buffers.stencil.setLocked(false);
+    renderer.state.buffers.stencil.setTest(false);
+  }
+}
+class EffectComposer {
+  constructor(renderer, renderTarget) {
+    this.renderer = renderer;
+    this._pixelRatio = renderer.getPixelRatio();
+    if (renderTarget === void 0) {
+      const size = renderer.getSize(new Vector2());
+      this._width = size.width;
+      this._height = size.height;
+      renderTarget = new WebGLRenderTarget(this._width * this._pixelRatio, this._height * this._pixelRatio, { type: HalfFloatType });
+      renderTarget.texture.name = "EffectComposer.rt1";
+    } else {
+      this._width = renderTarget.width;
+      this._height = renderTarget.height;
+    }
+    this.renderTarget1 = renderTarget;
+    this.renderTarget2 = renderTarget.clone();
+    this.renderTarget2.texture.name = "EffectComposer.rt2";
+    this.writeBuffer = this.renderTarget1;
+    this.readBuffer = this.renderTarget2;
+    this.renderToScreen = true;
+    this.passes = [];
+    this.copyPass = new ShaderPass(CopyShader);
+    this.copyPass.material.blending = NoBlending;
+    this.clock = new Clock();
+  }
+  swapBuffers() {
+    const tmp2 = this.readBuffer;
+    this.readBuffer = this.writeBuffer;
+    this.writeBuffer = tmp2;
+  }
+  addPass(pass) {
+    this.passes.push(pass);
+    pass.setSize(this._width * this._pixelRatio, this._height * this._pixelRatio);
+  }
+  insertPass(pass, index) {
+    this.passes.splice(index, 0, pass);
+    pass.setSize(this._width * this._pixelRatio, this._height * this._pixelRatio);
+  }
+  removePass(pass) {
+    const index = this.passes.indexOf(pass);
+    if (index !== -1) {
+      this.passes.splice(index, 1);
+    }
+  }
+  isLastEnabledPass(passIndex) {
+    for (let i = passIndex + 1; i < this.passes.length; i++) {
+      if (this.passes[i].enabled) {
+        return false;
+      }
+    }
+    return true;
+  }
+  render(deltaTime) {
+    if (deltaTime === void 0) {
+      deltaTime = this.clock.getDelta();
+    }
+    const currentRenderTarget = this.renderer.getRenderTarget();
+    let maskActive = false;
+    for (let i = 0, il = this.passes.length; i < il; i++) {
+      const pass = this.passes[i];
+      if (pass.enabled === false) continue;
+      pass.renderToScreen = this.renderToScreen && this.isLastEnabledPass(i);
+      pass.render(this.renderer, this.writeBuffer, this.readBuffer, deltaTime, maskActive);
+      if (pass.needsSwap) {
+        if (maskActive) {
+          const context = this.renderer.getContext();
+          const stencil = this.renderer.state.buffers.stencil;
+          stencil.setFunc(context.NOTEQUAL, 1, 4294967295);
+          this.copyPass.render(this.renderer, this.writeBuffer, this.readBuffer, deltaTime);
+          stencil.setFunc(context.EQUAL, 1, 4294967295);
+        }
+        this.swapBuffers();
+      }
+      if (MaskPass !== void 0) {
+        if (pass instanceof MaskPass) {
+          maskActive = true;
+        } else if (pass instanceof ClearMaskPass) {
+          maskActive = false;
+        }
+      }
+    }
+    this.renderer.setRenderTarget(currentRenderTarget);
+  }
+  reset(renderTarget) {
+    if (renderTarget === void 0) {
+      const size = this.renderer.getSize(new Vector2());
+      this._pixelRatio = this.renderer.getPixelRatio();
+      this._width = size.width;
+      this._height = size.height;
+      renderTarget = this.renderTarget1.clone();
+      renderTarget.setSize(this._width * this._pixelRatio, this._height * this._pixelRatio);
+    }
+    this.renderTarget1.dispose();
+    this.renderTarget2.dispose();
+    this.renderTarget1 = renderTarget;
+    this.renderTarget2 = renderTarget.clone();
+    this.writeBuffer = this.renderTarget1;
+    this.readBuffer = this.renderTarget2;
+  }
+  setSize(width, height) {
+    this._width = width;
+    this._height = height;
+    const effectiveWidth = this._width * this._pixelRatio;
+    const effectiveHeight = this._height * this._pixelRatio;
+    this.renderTarget1.setSize(effectiveWidth, effectiveHeight);
+    this.renderTarget2.setSize(effectiveWidth, effectiveHeight);
+    for (let i = 0; i < this.passes.length; i++) {
+      this.passes[i].setSize(effectiveWidth, effectiveHeight);
+    }
+  }
+  setPixelRatio(pixelRatio) {
+    this._pixelRatio = pixelRatio;
+    this.setSize(this._width, this._height);
+  }
+  dispose() {
+    this.renderTarget1.dispose();
+    this.renderTarget2.dispose();
+    this.copyPass.dispose();
+  }
+}
+class RenderPass extends Pass {
+  constructor(scene, camera, overrideMaterial = null, clearColor = null, clearAlpha = null) {
+    super();
+    this.scene = scene;
+    this.camera = camera;
+    this.overrideMaterial = overrideMaterial;
+    this.clearColor = clearColor;
+    this.clearAlpha = clearAlpha;
+    this.clear = true;
+    this.clearDepth = false;
+    this.needsSwap = false;
+    this._oldClearColor = new Color();
+  }
+  render(renderer, writeBuffer, readBuffer) {
+    const oldAutoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    let oldClearAlpha, oldOverrideMaterial;
+    if (this.overrideMaterial !== null) {
+      oldOverrideMaterial = this.scene.overrideMaterial;
+      this.scene.overrideMaterial = this.overrideMaterial;
+    }
+    if (this.clearColor !== null) {
+      renderer.getClearColor(this._oldClearColor);
+      renderer.setClearColor(this.clearColor, renderer.getClearAlpha());
+    }
+    if (this.clearAlpha !== null) {
+      oldClearAlpha = renderer.getClearAlpha();
+      renderer.setClearAlpha(this.clearAlpha);
+    }
+    if (this.clearDepth == true) {
+      renderer.clearDepth();
+    }
+    renderer.setRenderTarget(this.renderToScreen ? null : readBuffer);
+    if (this.clear === true) {
+      renderer.clear(renderer.autoClearColor, renderer.autoClearDepth, renderer.autoClearStencil);
+    }
+    renderer.render(this.scene, this.camera);
+    if (this.clearColor !== null) {
+      renderer.setClearColor(this._oldClearColor);
+    }
+    if (this.clearAlpha !== null) {
+      renderer.setClearAlpha(oldClearAlpha);
+    }
+    if (this.overrideMaterial !== null) {
+      this.scene.overrideMaterial = oldOverrideMaterial;
+    }
+    renderer.autoClear = oldAutoClear;
+  }
+}
+const LuminosityHighPassShader = {
+  uniforms: {
+    "tDiffuse": { value: null },
+    "luminosityThreshold": { value: 1 },
+    "smoothWidth": { value: 1 },
+    "defaultColor": { value: new Color(0) },
+    "defaultOpacity": { value: 0 }
+  },
+  vertexShader: (
+    /* glsl */
+    `
+
+		varying vec2 vUv;
+
+		void main() {
+
+			vUv = uv;
+
+			gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+
+		}`
+  ),
+  fragmentShader: (
+    /* glsl */
+    `
+
+		uniform sampler2D tDiffuse;
+		uniform vec3 defaultColor;
+		uniform float defaultOpacity;
+		uniform float luminosityThreshold;
+		uniform float smoothWidth;
+
+		varying vec2 vUv;
+
+		void main() {
+
+			vec4 texel = texture2D( tDiffuse, vUv );
+
+			float v = luminance( texel.xyz );
+
+			vec4 outputColor = vec4( defaultColor.rgb, defaultOpacity );
+
+			float alpha = smoothstep( luminosityThreshold, luminosityThreshold + smoothWidth, v );
+
+			gl_FragColor = mix( outputColor, texel, alpha );
+
+		}`
+  )
+};
+class UnrealBloomPass extends Pass {
+  constructor(resolution, strength, radius, threshold) {
+    super();
+    this.strength = strength !== void 0 ? strength : 1;
+    this.radius = radius;
+    this.threshold = threshold;
+    this.resolution = resolution !== void 0 ? new Vector2(resolution.x, resolution.y) : new Vector2(256, 256);
+    this.clearColor = new Color(0, 0, 0);
+    this.renderTargetsHorizontal = [];
+    this.renderTargetsVertical = [];
+    this.nMips = 5;
+    let resx = Math.round(this.resolution.x / 2);
+    let resy = Math.round(this.resolution.y / 2);
+    this.renderTargetBright = new WebGLRenderTarget(resx, resy, { type: HalfFloatType });
+    this.renderTargetBright.texture.name = "UnrealBloomPass.bright";
+    this.renderTargetBright.texture.generateMipmaps = false;
+    for (let i = 0; i < this.nMips; i++) {
+      const renderTargetHorizontal = new WebGLRenderTarget(resx, resy, { type: HalfFloatType });
+      renderTargetHorizontal.texture.name = "UnrealBloomPass.h" + i;
+      renderTargetHorizontal.texture.generateMipmaps = false;
+      this.renderTargetsHorizontal.push(renderTargetHorizontal);
+      const renderTargetVertical = new WebGLRenderTarget(resx, resy, { type: HalfFloatType });
+      renderTargetVertical.texture.name = "UnrealBloomPass.v" + i;
+      renderTargetVertical.texture.generateMipmaps = false;
+      this.renderTargetsVertical.push(renderTargetVertical);
+      resx = Math.round(resx / 2);
+      resy = Math.round(resy / 2);
+    }
+    const highPassShader = LuminosityHighPassShader;
+    this.highPassUniforms = UniformsUtils.clone(highPassShader.uniforms);
+    this.highPassUniforms["luminosityThreshold"].value = threshold;
+    this.highPassUniforms["smoothWidth"].value = 0.01;
+    this.materialHighPassFilter = new ShaderMaterial({
+      uniforms: this.highPassUniforms,
+      vertexShader: highPassShader.vertexShader,
+      fragmentShader: highPassShader.fragmentShader
+    });
+    this.separableBlurMaterials = [];
+    const kernelSizeArray = [3, 5, 7, 9, 11];
+    resx = Math.round(this.resolution.x / 2);
+    resy = Math.round(this.resolution.y / 2);
+    for (let i = 0; i < this.nMips; i++) {
+      this.separableBlurMaterials.push(this.getSeperableBlurMaterial(kernelSizeArray[i]));
+      this.separableBlurMaterials[i].uniforms["invSize"].value = new Vector2(1 / resx, 1 / resy);
+      resx = Math.round(resx / 2);
+      resy = Math.round(resy / 2);
+    }
+    this.compositeMaterial = this.getCompositeMaterial(this.nMips);
+    this.compositeMaterial.uniforms["blurTexture1"].value = this.renderTargetsVertical[0].texture;
+    this.compositeMaterial.uniforms["blurTexture2"].value = this.renderTargetsVertical[1].texture;
+    this.compositeMaterial.uniforms["blurTexture3"].value = this.renderTargetsVertical[2].texture;
+    this.compositeMaterial.uniforms["blurTexture4"].value = this.renderTargetsVertical[3].texture;
+    this.compositeMaterial.uniforms["blurTexture5"].value = this.renderTargetsVertical[4].texture;
+    this.compositeMaterial.uniforms["bloomStrength"].value = strength;
+    this.compositeMaterial.uniforms["bloomRadius"].value = 0.1;
+    const bloomFactors = [1, 0.8, 0.6, 0.4, 0.2];
+    this.compositeMaterial.uniforms["bloomFactors"].value = bloomFactors;
+    this.bloomTintColors = [new Vector3(1, 1, 1), new Vector3(1, 1, 1), new Vector3(1, 1, 1), new Vector3(1, 1, 1), new Vector3(1, 1, 1)];
+    this.compositeMaterial.uniforms["bloomTintColors"].value = this.bloomTintColors;
+    const copyShader = CopyShader;
+    this.copyUniforms = UniformsUtils.clone(copyShader.uniforms);
+    this.blendMaterial = new ShaderMaterial({
+      uniforms: this.copyUniforms,
+      vertexShader: copyShader.vertexShader,
+      fragmentShader: copyShader.fragmentShader,
+      blending: AdditiveBlending,
+      depthTest: false,
+      depthWrite: false,
+      transparent: true
+    });
+    this.enabled = true;
+    this.needsSwap = false;
+    this._oldClearColor = new Color();
+    this.oldClearAlpha = 1;
+    this.basic = new MeshBasicMaterial();
+    this.fsQuad = new FullScreenQuad(null);
+  }
+  dispose() {
+    for (let i = 0; i < this.renderTargetsHorizontal.length; i++) {
+      this.renderTargetsHorizontal[i].dispose();
+    }
+    for (let i = 0; i < this.renderTargetsVertical.length; i++) {
+      this.renderTargetsVertical[i].dispose();
+    }
+    this.renderTargetBright.dispose();
+    for (let i = 0; i < this.separableBlurMaterials.length; i++) {
+      this.separableBlurMaterials[i].dispose();
+    }
+    this.compositeMaterial.dispose();
+    this.blendMaterial.dispose();
+    this.basic.dispose();
+    this.fsQuad.dispose();
+  }
+  setSize(width, height) {
+    let resx = Math.round(width / 2);
+    let resy = Math.round(height / 2);
+    this.renderTargetBright.setSize(resx, resy);
+    for (let i = 0; i < this.nMips; i++) {
+      this.renderTargetsHorizontal[i].setSize(resx, resy);
+      this.renderTargetsVertical[i].setSize(resx, resy);
+      this.separableBlurMaterials[i].uniforms["invSize"].value = new Vector2(1 / resx, 1 / resy);
+      resx = Math.round(resx / 2);
+      resy = Math.round(resy / 2);
+    }
+  }
+  render(renderer, writeBuffer, readBuffer, deltaTime, maskActive) {
+    renderer.getClearColor(this._oldClearColor);
+    this.oldClearAlpha = renderer.getClearAlpha();
+    const oldAutoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.setClearColor(this.clearColor, 0);
+    if (maskActive) renderer.state.buffers.stencil.setTest(false);
+    if (this.renderToScreen) {
+      this.fsQuad.material = this.basic;
+      this.basic.map = readBuffer.texture;
+      renderer.setRenderTarget(null);
+      renderer.clear();
+      this.fsQuad.render(renderer);
+    }
+    this.highPassUniforms["tDiffuse"].value = readBuffer.texture;
+    this.highPassUniforms["luminosityThreshold"].value = this.threshold;
+    this.fsQuad.material = this.materialHighPassFilter;
+    renderer.setRenderTarget(this.renderTargetBright);
+    renderer.clear();
+    this.fsQuad.render(renderer);
+    let inputRenderTarget = this.renderTargetBright;
+    for (let i = 0; i < this.nMips; i++) {
+      this.fsQuad.material = this.separableBlurMaterials[i];
+      this.separableBlurMaterials[i].uniforms["colorTexture"].value = inputRenderTarget.texture;
+      this.separableBlurMaterials[i].uniforms["direction"].value = UnrealBloomPass.BlurDirectionX;
+      renderer.setRenderTarget(this.renderTargetsHorizontal[i]);
+      renderer.clear();
+      this.fsQuad.render(renderer);
+      this.separableBlurMaterials[i].uniforms["colorTexture"].value = this.renderTargetsHorizontal[i].texture;
+      this.separableBlurMaterials[i].uniforms["direction"].value = UnrealBloomPass.BlurDirectionY;
+      renderer.setRenderTarget(this.renderTargetsVertical[i]);
+      renderer.clear();
+      this.fsQuad.render(renderer);
+      inputRenderTarget = this.renderTargetsVertical[i];
+    }
+    this.fsQuad.material = this.compositeMaterial;
+    this.compositeMaterial.uniforms["bloomStrength"].value = this.strength;
+    this.compositeMaterial.uniforms["bloomRadius"].value = this.radius;
+    this.compositeMaterial.uniforms["bloomTintColors"].value = this.bloomTintColors;
+    renderer.setRenderTarget(this.renderTargetsHorizontal[0]);
+    renderer.clear();
+    this.fsQuad.render(renderer);
+    this.fsQuad.material = this.blendMaterial;
+    this.copyUniforms["tDiffuse"].value = this.renderTargetsHorizontal[0].texture;
+    if (maskActive) renderer.state.buffers.stencil.setTest(true);
+    if (this.renderToScreen) {
+      renderer.setRenderTarget(null);
+      this.fsQuad.render(renderer);
+    } else {
+      renderer.setRenderTarget(readBuffer);
+      this.fsQuad.render(renderer);
+    }
+    renderer.setClearColor(this._oldClearColor, this.oldClearAlpha);
+    renderer.autoClear = oldAutoClear;
+  }
+  getSeperableBlurMaterial(kernelRadius) {
+    const coefficients = [];
+    for (let i = 0; i < kernelRadius; i++) {
+      coefficients.push(0.39894 * Math.exp(-0.5 * i * i / (kernelRadius * kernelRadius)) / kernelRadius);
+    }
+    return new ShaderMaterial({
+      defines: {
+        "KERNEL_RADIUS": kernelRadius
+      },
+      uniforms: {
+        "colorTexture": { value: null },
+        "invSize": { value: new Vector2(0.5, 0.5) },
+        // inverse texture size
+        "direction": { value: new Vector2(0.5, 0.5) },
+        "gaussianCoefficients": { value: coefficients }
+        // precomputed Gaussian coefficients
+      },
+      vertexShader: `varying vec2 vUv;
+				void main() {
+					vUv = uv;
+					gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+				}`,
+      fragmentShader: `#include <common>
+				varying vec2 vUv;
+				uniform sampler2D colorTexture;
+				uniform vec2 invSize;
+				uniform vec2 direction;
+				uniform float gaussianCoefficients[KERNEL_RADIUS];
+
+				void main() {
+					float weightSum = gaussianCoefficients[0];
+					vec3 diffuseSum = texture2D( colorTexture, vUv ).rgb * weightSum;
+					for( int i = 1; i < KERNEL_RADIUS; i ++ ) {
+						float x = float(i);
+						float w = gaussianCoefficients[i];
+						vec2 uvOffset = direction * invSize * x;
+						vec3 sample1 = texture2D( colorTexture, vUv + uvOffset ).rgb;
+						vec3 sample2 = texture2D( colorTexture, vUv - uvOffset ).rgb;
+						diffuseSum += (sample1 + sample2) * w;
+						weightSum += 2.0 * w;
+					}
+					gl_FragColor = vec4(diffuseSum/weightSum, 1.0);
+				}`
+    });
+  }
+  getCompositeMaterial(nMips) {
+    return new ShaderMaterial({
+      defines: {
+        "NUM_MIPS": nMips
+      },
+      uniforms: {
+        "blurTexture1": { value: null },
+        "blurTexture2": { value: null },
+        "blurTexture3": { value: null },
+        "blurTexture4": { value: null },
+        "blurTexture5": { value: null },
+        "bloomStrength": { value: 1 },
+        "bloomFactors": { value: null },
+        "bloomTintColors": { value: null },
+        "bloomRadius": { value: 0 }
+      },
+      vertexShader: `varying vec2 vUv;
+				void main() {
+					vUv = uv;
+					gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+				}`,
+      fragmentShader: `varying vec2 vUv;
+				uniform sampler2D blurTexture1;
+				uniform sampler2D blurTexture2;
+				uniform sampler2D blurTexture3;
+				uniform sampler2D blurTexture4;
+				uniform sampler2D blurTexture5;
+				uniform float bloomStrength;
+				uniform float bloomRadius;
+				uniform float bloomFactors[NUM_MIPS];
+				uniform vec3 bloomTintColors[NUM_MIPS];
+
+				float lerpBloomFactor(const in float factor) {
+					float mirrorFactor = 1.2 - factor;
+					return mix(factor, mirrorFactor, bloomRadius);
+				}
+
+				void main() {
+					gl_FragColor = bloomStrength * ( lerpBloomFactor(bloomFactors[0]) * vec4(bloomTintColors[0], 1.0) * texture2D(blurTexture1, vUv) +
+						lerpBloomFactor(bloomFactors[1]) * vec4(bloomTintColors[1], 1.0) * texture2D(blurTexture2, vUv) +
+						lerpBloomFactor(bloomFactors[2]) * vec4(bloomTintColors[2], 1.0) * texture2D(blurTexture3, vUv) +
+						lerpBloomFactor(bloomFactors[3]) * vec4(bloomTintColors[3], 1.0) * texture2D(blurTexture4, vUv) +
+						lerpBloomFactor(bloomFactors[4]) * vec4(bloomTintColors[4], 1.0) * texture2D(blurTexture5, vUv) );
+				}`
+    });
+  }
+}
+UnrealBloomPass.BlurDirectionX = new Vector2(1, 0);
+UnrealBloomPass.BlurDirectionY = new Vector2(0, 1);
+const OutputShader = {
+  name: "OutputShader",
+  uniforms: {
+    "tDiffuse": { value: null },
+    "toneMappingExposure": { value: 1 }
+  },
+  vertexShader: (
+    /* glsl */
+    `
+		precision highp float;
+
+		uniform mat4 modelViewMatrix;
+		uniform mat4 projectionMatrix;
+
+		attribute vec3 position;
+		attribute vec2 uv;
+
+		varying vec2 vUv;
+
+		void main() {
+
+			vUv = uv;
+			gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+
+		}`
+  ),
+  fragmentShader: (
+    /* glsl */
+    `
+	
+		precision highp float;
+
+		uniform sampler2D tDiffuse;
+
+		#include <tonemapping_pars_fragment>
+		#include <colorspace_pars_fragment>
+
+		varying vec2 vUv;
+
+		void main() {
+
+			gl_FragColor = texture2D( tDiffuse, vUv );
+
+			// tone mapping
+
+			#ifdef LINEAR_TONE_MAPPING
+
+				gl_FragColor.rgb = LinearToneMapping( gl_FragColor.rgb );
+
+			#elif defined( REINHARD_TONE_MAPPING )
+
+				gl_FragColor.rgb = ReinhardToneMapping( gl_FragColor.rgb );
+
+			#elif defined( CINEON_TONE_MAPPING )
+
+				gl_FragColor.rgb = CineonToneMapping( gl_FragColor.rgb );
+
+			#elif defined( ACES_FILMIC_TONE_MAPPING )
+
+				gl_FragColor.rgb = ACESFilmicToneMapping( gl_FragColor.rgb );
+
+			#elif defined( AGX_TONE_MAPPING )
+
+				gl_FragColor.rgb = AgXToneMapping( gl_FragColor.rgb );
+
+			#elif defined( NEUTRAL_TONE_MAPPING )
+
+				gl_FragColor.rgb = NeutralToneMapping( gl_FragColor.rgb );
+
+			#endif
+
+			// color space
+
+			#ifdef SRGB_TRANSFER
+
+				gl_FragColor = sRGBTransferOETF( gl_FragColor );
+
+			#endif
+
+		}`
+  )
+};
+class OutputPass extends Pass {
+  constructor() {
+    super();
+    const shader = OutputShader;
+    this.uniforms = UniformsUtils.clone(shader.uniforms);
+    this.material = new RawShaderMaterial({
+      name: shader.name,
+      uniforms: this.uniforms,
+      vertexShader: shader.vertexShader,
+      fragmentShader: shader.fragmentShader
+    });
+    this.fsQuad = new FullScreenQuad(this.material);
+    this._outputColorSpace = null;
+    this._toneMapping = null;
+  }
+  render(renderer, writeBuffer, readBuffer) {
+    this.uniforms["tDiffuse"].value = readBuffer.texture;
+    this.uniforms["toneMappingExposure"].value = renderer.toneMappingExposure;
+    if (this._outputColorSpace !== renderer.outputColorSpace || this._toneMapping !== renderer.toneMapping) {
+      this._outputColorSpace = renderer.outputColorSpace;
+      this._toneMapping = renderer.toneMapping;
+      this.material.defines = {};
+      if (ColorManagement.getTransfer(this._outputColorSpace) === SRGBTransfer) this.material.defines.SRGB_TRANSFER = "";
+      if (this._toneMapping === LinearToneMapping) this.material.defines.LINEAR_TONE_MAPPING = "";
+      else if (this._toneMapping === ReinhardToneMapping) this.material.defines.REINHARD_TONE_MAPPING = "";
+      else if (this._toneMapping === CineonToneMapping) this.material.defines.CINEON_TONE_MAPPING = "";
+      else if (this._toneMapping === ACESFilmicToneMapping) this.material.defines.ACES_FILMIC_TONE_MAPPING = "";
+      else if (this._toneMapping === AgXToneMapping) this.material.defines.AGX_TONE_MAPPING = "";
+      else if (this._toneMapping === NeutralToneMapping) this.material.defines.NEUTRAL_TONE_MAPPING = "";
+      this.material.needsUpdate = true;
+    }
+    if (this.renderToScreen === true) {
+      renderer.setRenderTarget(null);
+      this.fsQuad.render(renderer);
+    } else {
+      renderer.setRenderTarget(writeBuffer);
+      if (this.clear) renderer.clear(renderer.autoClearColor, renderer.autoClearDepth, renderer.autoClearStencil);
+      this.fsQuad.render(renderer);
+    }
+  }
+  dispose() {
+    this.material.dispose();
+    this.fsQuad.dispose();
+  }
+}
+class PostFX {
+  constructor(renderer, scene, camera) {
+    this.renderer = renderer;
+    this.scene = scene;
+    this.camera = camera;
+    this.enabled = true;
+    try {
+      const pr = renderer.getPixelRatio();
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const rt = new WebGLRenderTarget(Math.max(1, Math.floor(w * pr)), Math.max(1, Math.floor(h * pr)), {
+        type: HalfFloatType,
+        samples: 4
+      });
+      this.composer = new EffectComposer(renderer, rt);
+      this.composer.setPixelRatio(pr);
+      this.composer.setSize(w, h);
+      this.composer.addPass(new RenderPass(scene, camera));
+      this.bloomPass = new UnrealBloomPass(
+        new Vector2(w, h),
+        0.16,
+        // 克制柔和光暈
+        0.45,
+        1.6
+        // 門檻極高：只影響枱燈燈泡與紅燈，唱片與金屬零泛白
+      );
+      this.composer.addPass(this.bloomPass);
+      this.composer.addPass(new OutputPass());
+    } catch {
+      this.composer = null;
+      this.enabled = false;
+    }
+  }
+  setEnabled(flag) {
+    this.enabled = Boolean(flag) && Boolean(this.composer);
+  }
+  setSize(w, h) {
+    var _a, _b;
+    if (!this.composer) return;
+    this.composer.setPixelRatio(this.renderer.getPixelRatio());
+    this.composer.setSize(w, h);
+    (_b = (_a = this.bloomPass) == null ? void 0 : _a.resolution) == null ? void 0 : _b.set(w, h);
+  }
+  render() {
+    if (this.enabled && this.composer) this.composer.render();
+    else this.renderer.render(this.scene, this.camera);
+  }
+}
+function bindSceneInteractions(app2, canvas) {
+  if (!canvas) return;
+  const raycaster = new Raycaster();
+  const pointer = new Vector2();
+  const updateRay = (e) => {
+    pointer.set(e.clientX / window.innerWidth * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+    raycaster.setFromCamera(pointer, app2.camera);
+  };
+  canvas.addEventListener("pointermove", (e) => {
+    var _a, _b, _c, _d;
+    app2.mouseX = (e.clientX / window.innerWidth - 0.5) * 2;
+    app2.mouseY = (e.clientY / window.innerHeight - 0.5) * 2;
+    (_a = app2.wall) == null ? void 0 : _a.updatePointer(e.clientX, e.clientY);
+    if (!app2.has3D) return;
+    updateRay(e);
+    const hit = ((_b = app2.turntable) == null ? void 0 : _b.pickTonearm(raycaster)) || ((_c = app2.props) == null ? void 0 : _c.pickProp(raycaster)) || ((_d = app2.wall) == null ? void 0 : _d.pick(app2.camera)) >= 0;
+    canvas.style.cursor = hit ? "pointer" : "default";
+  });
+  canvas.addEventListener("pointerleave", () => {
+    var _a;
+    (_a = app2.wall) == null ? void 0 : _a.clearPointer();
+    canvas.style.cursor = "default";
+  });
+  canvas.addEventListener("click", (e) => {
+    var _a, _b, _c, _d, _e;
+    if (!app2.has3D) return;
+    updateRay(e);
+    if ((_a = app2.turntable) == null ? void 0 : _a.pickTonearm(raycaster)) {
+      const nextPlaying = !app2.isPlaying;
+      app2.togglePlay();
+      app2.toast(nextPlaying ? "唱臂落針播放" : "唱臂抬起暫停", 1800);
+      return;
+    }
+    const prop = (_b = app2.props) == null ? void 0 : _b.pickProp(raycaster);
+    if (prop === "lamp") {
+      const on = app2.props.toggleLamp();
+      app2.audio.playLampClick();
+      app2.toast(on ? "枱燈已開啟" : "枱燈已熄滅", 1600);
+      return;
+    }
+    if (prop === "coffee") {
+      app2.props.triggerCoffeeRipple();
+      app2.audio.playCoffeeClink();
+      return;
+    }
+    (_c = app2.wall) == null ? void 0 : _c.updatePointer(e.clientX, e.clientY);
+    const idx = (_e = (_d = app2.wall) == null ? void 0 : _d.pick(app2.camera)) != null ? _e : -1;
+    if (idx >= 0 && idx !== app2.currentIndex) app2.selectRecord(idx, { userInitiated: true });
+  });
+  canvas.addEventListener("dblclick", () => app2.doFullscreen());
 }
 class VinylAudio {
   constructor() {
@@ -22171,6 +24468,40 @@ class VinylAudio {
       this.audioEl.pause();
       this.isPlayingMp3 = false;
     }
+  }
+  playLampClick() {
+    this.init();
+    if (!this.ctx) return;
+    const now2 = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(1400, now2);
+    osc.frequency.exponentialRampToValueAtTime(220, now2 + 0.028);
+    g.gain.setValueAtTime(0.22, now2);
+    g.gain.exponentialRampToValueAtTime(1e-3, now2 + 0.035);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now2);
+    osc.stop(now2 + 0.04);
+  }
+  playCoffeeClink() {
+    this.init();
+    if (!this.ctx) return;
+    const now2 = this.ctx.currentTime;
+    [1680, 2520].forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now2 + idx * 0.015);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.94, now2 + 0.22);
+      g.gain.setValueAtTime(idx === 0 ? 0.09 : 0.045, now2 + idx * 0.015);
+      g.gain.exponentialRampToValueAtTime(8e-4, now2 + 0.24);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now2 + idx * 0.015);
+      osc.stop(now2 + 0.26);
+    });
   }
   getAudioEnergy() {
     if (!this.analyser || !this.freqData) return 0;
@@ -23110,7 +25441,7 @@ class VinylApp {
     r.setSize(window.innerWidth, window.innerHeight);
     r.outputColorSpace = SRGBColorSpace;
     r.toneMapping = ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.05;
+    r.toneMappingExposure = 0.82;
     r.shadowMap.enabled = true;
     r.shadowMap.type = PCFSoftShadowMap;
     this.scene = new Scene();
@@ -23121,9 +25452,11 @@ class VinylApp {
     this.camera.position.copy(this.baseCamPos);
     this.camera.lookAt(this.lookTarget);
     window.addEventListener("resize", () => {
+      var _a;
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       r.setSize(window.innerWidth, window.innerHeight);
+      (_a = this.postFx) == null ? void 0 : _a.setSize(window.innerWidth, window.innerHeight);
       this._updateCameraBase();
     });
     return true;
@@ -23139,7 +25472,8 @@ class VinylApp {
     this.aniso = aniso;
     const thumbs = await Promise.all(this.records.slice(0, 12).map((rec) => loadThumbTexture(rec)));
     const first = await loadCoverTexture(this.records[this.currentIndex], aniso);
-    applyStudioEnvironment(this.renderer, this.scene, 0.6);
+    await applyStudioEnvironment(this.renderer, this.scene, 0.36);
+    this.postFx = new PostFX(this.renderer, this.scene, this.camera);
     this.ambience = new RoomAmbience(this.scene, wood);
     this.turntable = new TurntableBuilder(this.scene, wood, first.texture);
     this.wall = new RecordWall(this.scene, wood, this.records.slice(0, 12), thumbs);
@@ -23157,10 +25491,10 @@ class VinylApp {
     (_a = this.turntable) == null ? void 0 : _a.setRoomTheme(this.theme);
     (_b = this.wall) == null ? void 0 : _b.setTheme(this.theme);
     (_c = this.props) == null ? void 0 : _c.setTheme(this.theme);
-    if (this.scene) setEnvironmentIntensity(this.scene, neon ? 0.28 : 0.6);
+    if (this.scene) setEnvironmentIntensity(this.scene, neon ? 0.2 : 0.36);
   }
   applyQuality() {
-    var _a;
+    var _a, _b, _c;
     const effective = this.quality === "auto" ? this.tvMode ? "lite" : "high" : this.quality;
     const lite = effective === "lite";
     document.documentElement.classList.toggle("lite", lite);
@@ -23168,7 +25502,9 @@ class VinylApp {
     if (!this.has3D) return;
     this.renderer.setPixelRatio(lite ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    (_a = this.ambience) == null ? void 0 : _a.setShadows(!lite);
+    (_a = this.postFx) == null ? void 0 : _a.setEnabled(!lite);
+    (_b = this.postFx) == null ? void 0 : _b.setSize(window.innerWidth, window.innerHeight);
+    (_c = this.ambience) == null ? void 0 : _c.setShadows(!lite);
   }
   _showFirstRunHints() {
     setTimeout(() => this.hud.toast("按 F 或右上角圖示進入全螢幕　空白鍵：播放／暫停　← →：換碟", 5200), 1200);
@@ -23413,24 +25749,7 @@ class VinylApp {
       var _a2;
       if (e.code === "Space" && !["INPUT", "TEXTAREA"].includes((_a2 = e.target) == null ? void 0 : _a2.tagName)) e.preventDefault();
     });
-    const canvas = byId("vinyl-canvas");
-    canvas == null ? void 0 : canvas.addEventListener("pointermove", (e) => {
-      var _a2;
-      this.mouseX = (e.clientX / window.innerWidth - 0.5) * 2;
-      this.mouseY = (e.clientY / window.innerHeight - 0.5) * 2;
-      (_a2 = this.wall) == null ? void 0 : _a2.updatePointer(e.clientX, e.clientY);
-    });
-    canvas == null ? void 0 : canvas.addEventListener("pointerleave", () => {
-      var _a2;
-      return (_a2 = this.wall) == null ? void 0 : _a2.clearPointer();
-    });
-    canvas == null ? void 0 : canvas.addEventListener("click", (e) => {
-      if (!this.wall) return;
-      this.wall.updatePointer(e.clientX, e.clientY);
-      const idx = this.wall.pick(this.camera);
-      if (idx >= 0 && idx !== this.currentIndex) this.selectRecord(idx, { userInitiated: true });
-    });
-    canvas == null ? void 0 : canvas.addEventListener("dblclick", () => this.doFullscreen());
+    bindSceneInteractions(this, byId("vinyl-canvas"));
     const overlay = byId("drop-overlay");
     window.addEventListener("dragover", (e) => {
       e.preventDefault();
@@ -23480,8 +25799,9 @@ class VinylApp {
     this.turntable.update(dt, elapsed, cam.position, energy);
     this.ambience.update(dt, elapsed, energy);
     this.wall.update(dt, cam, this.ambience.currentPrimary, !document.body.classList.contains("idle") && !this._isUiBusy());
-    this.props.update(dt, elapsed);
-    this.renderer.render(this.scene, cam);
+    this.props.update(dt, elapsed, energy);
+    if (this.postFx) this.postFx.render();
+    else this.renderer.render(this.scene, cam);
   }
 }
 const app = new VinylApp();
