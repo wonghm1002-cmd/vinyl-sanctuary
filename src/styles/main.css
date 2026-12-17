@@ -1,0 +1,467 @@
+:root {
+  --accent: #f2c98a;
+  --accent-soft: rgba(242, 201, 138, 0.24);
+  --accent-glow: rgba(242, 201, 138, 0.5);
+  --glass: rgba(16, 14, 18, 0.74);
+  --glass-edge: rgba(255, 244, 224, 0.14);
+  --ink: #f7f0e3;
+  --ink-dim: rgba(247, 240, 227, 0.62);
+  --font-ui: "Noto Sans TC", "PingFang HK", "Microsoft JhengHei", "Heiti TC", sans-serif;
+  --font-serif: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  font-size: 16px;
+}
+
+html.tv-mode {
+  font-size: 21px;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0b0908;
+  color: var(--ink);
+  font-family: var(--font-ui);
+}
+
+body {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.hidden {
+  display: none !important;
+}
+
+#vinyl-canvas {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  outline: none;
+}
+
+button {
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: 0;
+  background: none;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+html.tv-mode button:focus,
+html.tv-mode input:focus {
+  outline: 4px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* 電影感暗角＋細微底片顆粒 */
+.film-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 4;
+  background: radial-gradient(ellipse at 50% 46%, rgba(0, 0, 0, 0) 52%, rgba(0, 0, 0, 0.58) 100%);
+}
+
+.film-overlay::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  opacity: 0.07;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+html.lite .film-overlay::after {
+  display: none;
+}
+
+/* 啟動畫面 */
+.boot-screen {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #0b0908;
+  transition: opacity 0.6s ease;
+}
+
+.boot-screen.done {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.boot-disc {
+  width: 5.5rem;
+  height: 5.5rem;
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle at center, #15151a 0, #15151a 2px, #202027 3px);
+  border: 2px solid #2b2b33;
+  position: relative;
+  animation: spin 1.8s linear infinite;
+}
+
+.boot-disc::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 36%;
+  height: 36%;
+  margin: -18% 0 0 -18%;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.boot-text {
+  margin-top: 1.4rem;
+  letter-spacing: 0.22em;
+  color: var(--ink-dim);
+  font-size: 0.95rem;
+}
+
+.boot-help {
+  margin-top: 1.4rem;
+  max-width: 34rem;
+  padding: 0 1.4rem;
+  text-align: center;
+  line-height: 1.7;
+  font-size: 0.85rem;
+  color: var(--accent);
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* 左上：時鐘＋銘牌 */
+.hud-left {
+  position: fixed;
+  top: 2.4vh;
+  left: 2.6vw;
+  z-index: 10;
+  pointer-events: none;
+  text-shadow: 0 3px 22px rgba(0, 0, 0, 0.85);
+  max-width: 44vw;
+}
+
+.clock-block {
+  transition: opacity 0.5s ease;
+}
+
+.clock-block.off {
+  opacity: 0;
+}
+
+.clock-time {
+  font-family: var(--font-serif);
+  font-size: 3.1rem;
+  font-weight: 300;
+  letter-spacing: 0.06em;
+  line-height: 1.05;
+  color: rgba(255, 248, 236, 0.94);
+}
+
+.clock-date {
+  margin-top: 0.3rem;
+  font-size: 0.82rem;
+  letter-spacing: 0.24em;
+  color: var(--ink-dim);
+}
+
+.plaque {
+  margin-top: 1.5rem;
+  padding-left: 0.9rem;
+  border-left: 3px solid var(--accent);
+}
+
+.plaque-status {
+  font-size: 0.66rem;
+  letter-spacing: 0.34em;
+  color: var(--accent);
+  margin-bottom: 0.3rem;
+}
+
+.plaque-band {
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+}
+
+.plaque-album {
+  margin-top: 0.15rem;
+  font-size: 0.95rem;
+  letter-spacing: 0.1em;
+  color: var(--ink-dim);
+}
+
+.plaque-track {
+  margin-top: 0.4rem;
+  font-size: 0.82rem;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 右上圖示列 */
+.hud-right {
+  position: fixed;
+  top: 2.2vh;
+  right: 2.4vw;
+  z-index: 20;
+  display: flex;
+  flex-direction: row;
+  transition: opacity 0.5s ease, transform 0.5s ease;
+}
+
+.hud-right .icon-btn {
+  margin-left: 0.6rem;
+}
+
+.icon-btn {
+  width: 2.9rem;
+  height: 2.9rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.35rem;
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.icon-btn.small {
+  width: 2.2rem;
+  height: 2.2rem;
+  font-size: 1.05rem;
+}
+
+.icon-btn:hover,
+.icon-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+/* 底部：控制＋唱片櫃 */
+.hud-bottom {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 2vh;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  transition: opacity 0.5s ease, transform 0.5s ease, padding 0.35s ease;
+}
+
+.hud-bottom > * {
+  pointer-events: auto;
+}
+
+body.panel-open .hud-bottom {
+  padding-right: 30rem;
+}
+
+.transport-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 0.6rem;
+}
+
+.round-btn {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  margin: 0 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.3rem;
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.round-btn.big {
+  width: 3.7rem;
+  height: 3.7rem;
+  font-size: 1.7rem;
+  background: var(--accent);
+  color: #15100a;
+  border-color: transparent;
+  box-shadow: 0 8px 30px var(--accent-glow);
+}
+
+.round-btn:hover {
+  border-color: var(--accent);
+  transform: scale(1.07);
+}
+
+.carousel-wrap {
+  width: min(94vw, 64rem);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 5%, #000 95%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 5%, #000 95%, transparent 100%);
+}
+
+.carousel {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.9rem 3.6rem 0.8rem;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.carousel::-webkit-scrollbar {
+  display: none;
+}
+
+.cover-chip {
+  position: relative;
+  flex: 0 0 auto;
+  width: 3.7rem;
+  height: 3.7rem;
+  margin: 0 0.42rem;
+  padding: 0;
+  border-radius: 0.45rem;
+  overflow: hidden;
+  opacity: 0.62;
+  background: #1a1714;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  transition: transform 0.22s ease, opacity 0.22s ease, box-shadow 0.22s ease;
+}
+
+.cover-chip img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.cover-chip:hover {
+  opacity: 0.95;
+  transform: translateY(-3px);
+}
+
+.cover-chip.active {
+  opacity: 1;
+  transform: scale(1.2);
+  box-shadow: 0 0 0 2px var(--accent), 0 10px 30px var(--accent-glow);
+  z-index: 2;
+}
+
+.cover-chip.add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  background: var(--glass);
+  border: 1px dashed var(--accent);
+  color: var(--accent);
+}
+
+/* 閒置自動隱藏介面，只剩純淨黑膠＋時鐘 */
+body.idle .chrome {
+  opacity: 0;
+  pointer-events: none;
+}
+
+body.idle .hud-right {
+  transform: translateY(-1rem);
+}
+
+body.idle .hud-bottom {
+  transform: translateY(1.2rem);
+}
+
+body.idle {
+  cursor: none;
+}
+
+html.tv-mode .cover-chip {
+  width: 4.6rem;
+  height: 4.6rem;
+}
+
+html.tv-mode .icon-btn {
+  width: 3.4rem;
+  height: 3.4rem;
+}
+
+html.tv-mode .clock-time {
+  font-size: 3.6rem;
+}
+
+@media (max-width: 820px) {
+  html {
+    font-size: 15px;
+  }
+
+  .clock-time {
+    font-size: 2.3rem;
+  }
+
+  .plaque-band {
+    font-size: 1.15rem;
+  }
+
+  .hud-left {
+    max-width: 62vw;
+  }
+
+  body.panel-open .hud-bottom {
+    padding-right: 0;
+  }
+
+  .cover-chip {
+    width: 3.2rem;
+    height: 3.2rem;
+  }
+}

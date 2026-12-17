@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d0a09" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>深夜黑膠唱片館｜3D 黑膠唱盤</title>
+  <link rel="stylesheet" href="/src/styles/main.css" />
+  <link rel="stylesheet" href="/src/styles/panels.css" />
+  <link rel="stylesheet" href="/src/styles/fallback.css" />
+</head>
+<body>
+  <canvas id="vinyl-canvas"></canvas>
+
+  <!-- 沒有 WebGL（舊電視瀏覽器）時嘅 2D 備用唱盤 -->
+  <div id="fallback-scene" class="fallback-scene hidden">
+    <div id="fb-bg" class="fb-bg"></div>
+    <div id="fb-vinyl" class="fb-vinyl"><div id="fb-label" class="fb-label"></div></div>
+  </div>
+
+  <div class="film-overlay"></div>
+
+  <div id="boot-screen" class="boot-screen">
+    <div class="boot-disc"></div>
+    <div class="boot-text">深夜黑膠唱片館　載入中…</div>
+    <div id="boot-help" class="boot-help hidden">
+      載入時間比預期長。如果一直停留喺呢頁，可能係瀏覽器版本太舊：<br />
+      請改用 Chrome / Edge / Safari，或更新電視瀏覽器；LG 電視可試用手機／電腦投放畫面。
+    </div>
+  </div>
+
+  <!-- 左上：時鐘＋正在播放銘牌（永遠顯示，係桌面佈景嘅一部分） -->
+  <header class="hud-left" id="hud-left">
+    <div id="clock-block" class="clock-block">
+      <div id="clock-time" class="clock-time">00:00</div>
+      <div id="clock-date" class="clock-date"></div>
+    </div>
+    <div class="plaque">
+      <div id="plaque-status" class="plaque-status">NOW SPINNING</div>
+      <div id="band-title" class="plaque-band"></div>
+      <div id="album-title" class="plaque-album"></div>
+      <div id="track-title" class="plaque-track"></div>
+    </div>
+  </header>
+
+  <!-- 右上：功能圖示（靜止幾秒自動隱藏） -->
+  <nav class="hud-right chrome" id="top-actions" aria-label="功能">
+    <button id="btn-fullscreen" class="icon-btn" data-icon="fullscreen" title="全螢幕 (F)" aria-label="全螢幕"></button>
+    <button id="btn-search" class="icon-btn" data-icon="search" title="搜尋專輯 (S)" aria-label="搜尋專輯"></button>
+    <button id="btn-panel" class="icon-btn" data-icon="headphones" title="音樂來源 Apple Music / YouTube (P)" aria-label="音樂來源"></button>
+    <button id="btn-menu" class="icon-btn" data-icon="settings" title="設定 (M)" aria-label="設定"></button>
+  </nav>
+
+  <!-- 底部：播放控制＋唱片櫃 -->
+  <section class="hud-bottom chrome" id="transport" aria-label="唱片櫃">
+    <div class="transport-row">
+      <button id="btn-prev" class="round-btn" data-icon="prev" title="上一張唱片 (←)" aria-label="上一張唱片"></button>
+      <button id="btn-play" class="round-btn big" data-icon="pause" title="播放／暫停 (空白鍵)" aria-label="播放或暫停"></button>
+      <button id="btn-next" class="round-btn" data-icon="next" title="下一張唱片 (→)" aria-label="下一張唱片"></button>
+    </div>
+    <div class="carousel-wrap"><div id="carousel" class="carousel"></div></div>
+  </section>
+
+  <!-- 右側抽屜：音樂來源 -->
+  <aside id="player-panel" class="player-panel collapsed" aria-label="音樂來源">
+    <div class="panel-head">
+      <div class="panel-tabs">
+        <button class="tab active" data-source-tab="apple"><span class="tab-icon" data-icon="note"></span>Apple Music</button>
+        <button class="tab" data-source-tab="youtube"><span class="tab-icon" data-icon="youtube"></span>YouTube</button>
+        <button class="tab" data-source-tab="local"><span class="tab-icon" data-icon="folder"></span>本機</button>
+      </div>
+      <button id="btn-close-panel" class="icon-btn small" data-icon="close" title="收摺（音樂繼續播放）" aria-label="收摺"></button>
+    </div>
+
+    <section class="source active" data-source-section="apple">
+      <iframe id="apple-iframe" title="Apple Music 播放器"
+        allow="autoplay *; encrypted-media *; fullscreen *; clipboard-write"
+        sandbox="allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation"></iframe>
+      <div class="url-row">
+        <input id="input-apple-url" type="url" placeholder="貼上任何 Apple Music 專輯／歌單連結" />
+        <button id="btn-load-apple" class="pill-btn">載入</button>
+      </div>
+      <p class="hint">首次請喺卡片內登入你嘅 Apple Music 帳號，之後可播放全首（唔係只有 30 秒試聽）。收摺面板後音樂會繼續播放。</p>
+      <a id="apple-open" class="open-link" target="_blank" rel="noopener" href="#">卡片載入唔到？改喺 Apple Music 開啟 &gt;</a>
+    </section>
+
+    <section class="source" data-source-section="youtube">
+      <div class="yt-frame"><div id="yt-player"></div></div>
+      <p id="yt-status" class="status-line"></p>
+      <div class="url-row">
+        <input id="input-yt-url" type="url" placeholder="貼上 YouTube / YouTube Music 歌單或影片連結" />
+        <button id="btn-load-yt" class="pill-btn">載入</button>
+      </div>
+      <p class="hint">瀏覽器已登入 YouTube Premium 時，內嵌播放同樣免廣告。播放／暫停會自動同步黑膠轉動與唱臂落針。</p>
+      <a id="yt-open" class="open-link" target="_blank" rel="noopener" href="#">改喺 YouTube 開啟 &gt;</a>
+    </section>
+
+    <section class="source" data-source-section="local">
+      <button id="btn-pick-audio" class="wide-btn">揀選本機歌曲（MP3 / M4A / FLAC / WAV）</button>
+      <input id="input-audio" type="file" accept="audio/*" hidden />
+      <p class="hint">亦可以直接將歌曲檔案拖入畫面。本機歌曲會經過「真空管暖聲」處理，最似真實黑膠；播放時光環會跟住低音節奏跳動。</p>
+    </section>
+  </aside>
+
+  <!-- 設定選單 -->
+  <div id="menu-popover" class="menu-popover hidden" role="dialog" aria-label="設定">
+    <div class="menu-title">設定</div>
+
+    <div class="menu-row"><span>黑膠材質</span>
+      <div class="seg" data-seg="finish">
+        <button data-value="0">經典黑</button><button data-value="1">霓虹</button><button data-value="2">紫粉</button><button data-value="3">琥珀</button>
+      </div>
+    </div>
+    <div class="menu-row"><span>場景</span>
+      <div class="seg" data-seg="theme"><button data-value="walnut">胡桃木書房</button><button data-value="neon">深夜霓虹</button></div>
+    </div>
+    <div class="menu-row"><span>轉速</span>
+      <div class="seg" data-seg="rpm"><button data-value="33.33">33⅓</button><button data-value="45">45</button></div>
+    </div>
+    <div class="menu-row"><span>畫質</span>
+      <div class="seg" data-seg="quality"><button data-value="auto">自動</button><button data-value="high">高</button><button data-value="lite">省電</button></div>
+    </div>
+    <div class="menu-row"><span>黑膠底噪（落針＋靜電）</span><button class="switch" data-toggle="crackle" aria-pressed="false"><i></i></button></div>
+    <div class="menu-row"><span>窗外細雨聲</span><button class="switch" data-toggle="rain" aria-pressed="false"><i></i></button></div>
+    <div class="menu-row"><span>顯示時鐘</span><button class="switch" data-toggle="clock" aria-pressed="true"><i></i></button></div>
+    <div class="menu-row"><span>自動輪播唱片（每 3 分鐘）</span><button class="switch" data-toggle="autocycle" aria-pressed="false"><i></i></button></div>
+    <div class="menu-row"><span>電視大字模式</span><button class="switch" data-toggle="tv" aria-pressed="false"><i></i></button></div>
+    <p class="menu-hint">快捷鍵：F 全螢幕　空白鍵 播放／暫停　← → 換碟　S 搜尋　P 音樂來源　M 設定　T 換場景</p>
+  </div>
+
+  <!-- 搜尋專輯 -->
+  <div id="search-overlay" class="search-overlay hidden" role="dialog" aria-label="搜尋專輯">
+    <div class="search-box">
+      <div class="search-head">
+        <input id="search-input" type="search" placeholder="輸入樂團或專輯名稱，例如：my little airport" autocomplete="off" />
+        <button id="btn-do-search" class="pill-btn accent">搜尋</button>
+        <button id="btn-close-search" class="icon-btn small" data-icon="close" aria-label="關閉"></button>
+      </div>
+      <div id="search-chips" class="chips"></div>
+      <div id="search-status" class="status-line visible">揀一個快速搜尋，或者輸入你想聽嘅樂團／專輯。封面會自動配上 Apple Music 官方高清專輯圖。</div>
+      <div id="search-results" class="results-grid"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <div id="drop-overlay" class="drop-overlay">放開滑鼠即可播放本機歌曲</div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
